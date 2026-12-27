@@ -23,7 +23,7 @@ import re
 import ssl
 import time
 from collections import Counter
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -271,7 +271,7 @@ def column(label: str, code: str) -> str | None:
     raise ValueError(f"Unrecognized register heading: {clean(label)}")
 
 
-HEADING_MARKERS = ("наименование на строежа", "строеж", "№", "№ по ред", "разрешение за строеж", "дата", "влязло в сила на")
+HEADING_MARKERS = ("наименование на строежа", "строеж", "№", "№ по ред", "разрешение за строеж", "дата", "влязло в сила на", "забележка")
 
 
 def is_heading(row: list) -> bool:
@@ -307,7 +307,7 @@ def layout(rows: list[list], code: str, resource: str = "") -> tuple[dict[int, s
 def stated_date(text: str, latest: date) -> str | None:
     """Return one real calendar date; ambiguous or future values stay unknown."""
     found = set()
-    for match in re.finditer(r"(?<![0-9])([0-9]{1,2})\.([0-9]{1,2})\.((?:20)?[0-9]{2})(?![0-9])", text):
+    for match in re.finditer(r"(?<![0-9])([0-9]{1,2})\.\s?([0-9]{1,2})\.\s?((?:20)?[0-9]{2})(?![0-9])", text):
         found.add((int(match[3]) + (2000 if len(match[3]) == 2 else 0), int(match[2]), int(match[1])))
     for match in re.finditer(r"(?<![0-9])(20[0-9]{2})[/-]([0-9]{1,2})[/-]([0-9]{1,2})(?![0-9])", text):
         found.add((int(match[1]), int(match[2]), int(match[3])))
@@ -318,6 +318,18 @@ def stated_date(text: str, latest: date) -> str | None:
     except ValueError:
         return None
     return value.isoformat() if date(2000, 1, 1) <= value <= latest else None
+
+
+def spreadsheet_date(text: str, year: int) -> str:
+    """Undo a CSV export that wrote a date cell as its spreadsheet day number.
+
+    Converted only when the day falls in the register's year or the next one.
+    """
+    if re.fullmatch(r"[34][0-9]{4}", text):
+        value = date(1899, 12, 30) + timedelta(days=int(text))
+        if value.year in (year, year + 1):
+            return value.strftime("%d.%m.%Y")
+    return text
 
 
 def public_applicant(text: str) -> str:
@@ -352,6 +364,9 @@ def documents(file: dict, captured_at: str, stats: Counter) -> list[dict]:
         if is_heading(row):
             stats["repeated_headings"] += 1
             continue
+        for name in ("Дата", "Влязло в сила на"):
+            if name in values:
+                values[name] = spreadsheet_date(values[name], year)
         if "Възложител" in values:
             values["Възложител"] = public_applicant(values["Възложител"])
         if "Забележка" in values:

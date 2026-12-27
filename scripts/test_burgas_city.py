@@ -186,6 +186,9 @@ class BurgasRegisterTests(unittest.TestCase):
         latest = date(2026, 12, 27)
         self.assertEqual(registers.stated_date('11.01.24г.', latest), '2024-01-11')
         self.assertEqual(registers.stated_date('2026/01/05', latest), '2026-01-05')
+        self.assertEqual(registers.stated_date('282/19.12. 2011 г.', latest), '2011-12-19')
+        self.assertEqual(registers.spreadsheet_date('42478', 2016), '18.04.2016')
+        self.assertEqual(registers.spreadsheet_date('42478', 2019), '42478')
         for text in ('', '.', '31.02.2024', '01.01.2099', '01.01.2024 и 02.01.2024'):
             self.assertIsNone(registers.stated_date(text, latest), text)
 
