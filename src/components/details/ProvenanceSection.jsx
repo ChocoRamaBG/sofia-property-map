@@ -29,7 +29,7 @@ export default function ProvenanceSection({ provenanceByGroup, datasetsByCode, s
   return (
     <DetailSection title={t('section.provenance')} icon={Link2} meta={t('section.provenance')}>
       {multiSource ? (
-        <p className="mb-3 rounded-md border border-sky-200 bg-sky-50 p-2 text-[11px] text-sky-900">
+        <p className="mb-3 rounded-md border border-sky-200 bg-sky-50 p-2 text-xs text-sky-900">
           {t('prov.multiSource')}
         </p>
       ) : null}
@@ -37,7 +37,7 @@ export default function ProvenanceSection({ provenanceByGroup, datasetsByCode, s
       <div className="space-y-4">
         {groupCount.map((group) => (
           <div key={group}>
-            <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {t(GROUP_LABEL[group] || 'section.provenance')}
             </h4>
             <div className="space-y-2">
@@ -51,7 +51,7 @@ export default function ProvenanceSection({ provenanceByGroup, datasetsByCode, s
                   {row.entries && row.entries.length ? (
                     <ul className="mt-1.5 space-y-0.5 pl-1">
                       {row.entries.map((entry, i) => (
-                        <li key={i} className="flex flex-wrap items-baseline gap-1.5 text-[11px]">
+                        <li key={i} className="flex flex-wrap items-baseline gap-1.5 text-xs">
                           <span className="text-muted-foreground">{fieldLabel(t, entry.field)}:</span>
                           <span className="font-medium break-words">{entry.value}</span>
                           {entry.parse_status !== 'ok' ? (

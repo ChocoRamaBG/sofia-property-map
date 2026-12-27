@@ -36,7 +36,7 @@ export default function DatasetsTable({ datasets, sourcesByCode }) {
                   <TableRow key={dataset.id}>
                     <TableCell>
                       <span className="block font-medium">{dataset.dataset_code}</span>
-                      <span className="block text-[11px] text-muted-foreground">
+                      <span className="block text-xs text-muted-foreground">
                         {pick(dataset.name_bg, dataset.name_en)}
                       </span>
                     </TableCell>
@@ -44,7 +44,7 @@ export default function DatasetsTable({ datasets, sourcesByCode }) {
                       {source ? (
                         <>
                           <span className="block">{pick(source.name_bg, source.name_en)}</span>
-                          <span className="block text-[11px] text-muted-foreground">
+                          <span className="block text-xs text-muted-foreground">
                             {source.is_official ? t('admin.official') : t('admin.synthetic')}
                           </span>
                         </>
@@ -82,8 +82,8 @@ export function SourcesTable({ sources }) {
             <li key={source.id} className="flex flex-wrap items-start gap-2 py-2.5">
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold">{pick(source.name_bg, source.name_en)}</p>
-                <p className="text-[11px] text-muted-foreground">{source.organization}</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">{source.organization}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   {pick(source.description_bg, source.description_en)}
                 </p>
                 {source.homepage_url ? (
@@ -91,7 +91,7 @@ export function SourcesTable({ sources }) {
                     href={source.homepage_url}
                     target="_blank"
                     rel="noreferrer noopener"
-                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                    className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                   >
                     {source.homepage_url}
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />

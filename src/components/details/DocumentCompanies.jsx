@@ -26,6 +26,6 @@ export default function DocumentCompanies({ sources, onFindCompany }) {
       <div><small>{lang === 'bg' ? company.label : ROLES[company.label] || company.label}{company.date && ` · ${displayDate(company.date, lang)}`}</small><strong>{company.value}</strong></div>
       {onFindCompany && <button type="button" onClick={() => onFindCompany(searchable(company.value))} aria-label={pick(`Покажи всички имоти с ${company.value}`, `Show all plots with ${company.value}`)}><Search size={14} aria-hidden="true" />{pick('Всички имоти', 'All plots')}</button>}
     </li>)}</ul> : <p>{pick('В свързаните документи няма посочена фирма.', 'The linked documents do not name a company.')}</p>}
-    <p>{pick('Възложителят идва от разрешението, а надзорът — от Акт 16. Фирмата строител не се публикува в тези регистри.', 'The client comes from the permit and the supervisor from Act 16. These registers do not publish the building contractor.')}</p>
+    {rows.length > 0 && <p>{pick('Възложителят идва от разрешението, а надзорът — от Акт 16. Фирмата строител не се публикува в тези регистри.', 'The client comes from the permit and the supervisor from Act 16. These registers do not publish the building contractor.')}</p>}
   </section>;
 }

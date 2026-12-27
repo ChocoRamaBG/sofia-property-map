@@ -17,17 +17,17 @@
 .my-plots-open:hover:not(:disabled) strong { text-decoration: underline; }
 .my-plots-open > span:last-child { min-width: 0; }
 .my-plots-open strong { display: block; font-weight: 650; color: #173b42; overflow-wrap: anywhere; }
-.my-plots-open small { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #62766e; }
-.my-plot-documents { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: #435a51; }
+.my-plots-open small { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #5c6e66; }
+.my-plot-documents { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: #435a51; }
 .my-plot-documents > em { display: inline-flex; align-items: center; gap: 5px; font-style: normal; }
 .my-plot-documents i { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; }
-.my-plot-number { display: grid; flex-shrink: 0; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: #e0146a; color: #fff; font-size: 11px; font-weight: 700; }
-.my-plots-icon { display: grid; flex-shrink: 0; place-items: center; width: 36px; height: 44px; border-radius: 8px; color: #6c7f77; }
+.my-plot-number { display: grid; flex-shrink: 0; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: #e0146a; color: #fff; font-size: 12px; font-weight: 700; }
+.my-plots-icon { display: grid; flex-shrink: 0; place-items: center; width: 36px; height: 44px; border-radius: 8px; color: #5e6f67; }
 .my-plots-icon:hover { background: #eef4f0; color: #173b42; }
 .my-plots li > form { display: flex; flex: 1; gap: 7px; padding: 7px 0; }
 .my-plots li input { flex: 1; min-width: 0; min-height: 42px; padding: 0 10px; border: 1px solid #a9c4b6; border-radius: 9px; font-size: 13px; }
 .my-plots li form > button { padding: 0 12px; border-radius: 9px; background: #1c6b54; color: #fff; font-size: 12px; font-weight: 600; }
-.my-plots-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid #edf2ef; font-size: 11px; color: #62766e; }
+.my-plots-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid #edf2ef; font-size: 12px; color: #5c6e66; }
 .my-plots-foot > button { flex-shrink: 0; min-height: 40px; font-weight: 600; color: #a3442b; }
 .my-plots-error { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; color: #a3442b; }
 .my-plots-error > button { min-height: 36px; font-weight: 650; text-decoration: underline; }

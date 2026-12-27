@@ -73,7 +73,7 @@ export default function MapView({
   const geometry = useParcelGeometry({ bounds, filters, active: active && !onlyMyPlots, parcelMode, revision: boundaryRevision });
   const geometryReady = !onlyMyPlots && parcelMode === 'boundaries' && Boolean(geometry.data);
   const myIds = new Set(myPlots.filter((item) => item.shape).map((item) => item.id));
-  const visiblePoints = onlyMyPlots ? [] : geometryReady ? geometry.data.fallback_points : parcels;
+  const visiblePoints = onlyMyPlots ? [] : (geometryReady ? geometry.data.fallback_points : parcels).filter((item) => !myIds.has(item.cadastral_id));
   const selectedInGeometry = geometryReady && geometry.data.features.some((feature) => feature.properties.cadastral_id === selectedKey);
   useEffect(() => { onBoundaryStatusChange?.(parcelMode === 'boundaries' ? geometry.status : null); }, [onBoundaryStatusChange, parcelMode, geometry.status]);
   const tiles = TILES[baseLayer] || TILES.standard;
@@ -104,14 +104,14 @@ export default function MapView({
           if (!Number.isFinite(count) || count < 1) return null;
           const certificateCount = Number(item.certificate_count) || 0;
           const scale = count >= 1000 ? 'xlarge' : count >= 100 ? 'large' : count >= 10 ? 'medium' : 'small';
-          const size = { small: 44, medium: 56, large: 68, xlarge: 80 }[scale];
+          const size = { small: 34, medium: 40, large: 48, xlarge: 58 }[scale];
           const clusterLabel = businesses ? pick(`${displayCount(count, lang)} местоположения · ${displayCount(item.company_count, lang)} фирми`, `${displayCount(count, lang)} locations · ${displayCount(item.company_count, lang)} companies`) : t(count === 1 ? 'map.clusterSingle' : 'map.cluster', { n: displayCount(count, lang) });
           const certificateLabel = certificateCount > 0 ? t('map.clusterCertificates', { n: displayCount(certificateCount, lang) }) : '';
           const clusterZoom = Number.isFinite(Number(item.zoom)) ? Number(item.zoom) : 13;
           const addressCluster = businesses && item.parcel_count === 0 && item.address_only_count > 0;
           const icon = divIcon({
             className: 'plot-cluster-icon', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
-            html: `<span class="plot-cluster plot-cluster-${scale} ${businesses ? 'plot-cluster-business' : ''} ${addressCluster ? 'plot-cluster-address' : ''} ${certificateCount ? 'has-certificate' : ''}" style="width:${size}px;height:${size}px"><span class="cluster-count">${displayCount(count, lang)}</span>${count >= 10 ? `<span class="cluster-count-label">${businesses ? pick('места', 'locations') : t('map.clusterPlots')}</span>` : ''}${certificateCount ? '<span class="cluster-certificate-dot" aria-hidden="true"></span>' : ''}</span>`,
+            html: `<span class="plot-cluster plot-cluster-${scale} ${businesses ? 'plot-cluster-business' : ''} ${addressCluster ? 'plot-cluster-address' : ''}" style="width:${size}px;height:${size}px"><span class="cluster-count">${displayCount(count, lang)}</span></span>`,
           });
           return <Marker key={`cluster-${item.cell_key || index}`} position={position} icon={icon} title={[clusterLabel, certificateLabel].filter(Boolean).join(' ')} keyboard zIndexOffset={size} eventHandlers={{ click: () => onClusterClick(position, Math.min(19, clusterZoom + 2), item.bounds, count) }}>
             <Tooltip direction="top" offset={[0, -(size / 2) + 5]}><span>{clusterLabel}</span>{businesses && Number.isFinite(Number(item.parcel_count)) && Number.isFinite(Number(item.address_only_count)) && <span className="cluster-tooltip-certificate">{pick(`${displayCount(item.parcel_count, lang)} с парцел · ${displayCount(item.address_only_count, lang)} само адрес`, `${displayCount(item.parcel_count, lang)} with parcels · ${displayCount(item.address_only_count, lang)} address only`)}</span>}{certificateCount > 0 && <span className="cluster-tooltip-certificate">{certificateLabel}</span>}</Tooltip>

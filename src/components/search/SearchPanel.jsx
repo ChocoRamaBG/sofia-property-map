@@ -24,22 +24,20 @@ export default function SearchPanel({
       <form onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit(); }}>
         <label className="search-input-wrap">
           <Search size={18} aria-hidden="true" />
-          <input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder={t('search.placeholder')} aria-label={t('search.title')} aria-invalid={termTooLong || undefined} aria-describedby={termTooLong ? `${matchGroup}-hint ${matchGroup}-limit` : `${matchGroup}-hint`} />
+          <input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder={pick('Адрес, имот № или фирма', 'Address, plot no. or company')} aria-label={t('search.title')} aria-invalid={termTooLong || undefined} aria-describedby={termTooLong ? `${matchGroup}-hint ${matchGroup}-limit` : `${matchGroup}-hint`} />
           {query && <button type="button" onClick={onClear} aria-label={t('search.clearDraft')}><X size={15} aria-hidden="true" /></button>}
+          <button className="search-submit" type="submit" disabled={recordLoading} aria-label={addressIntent ? t('search.findAddress') : searchTerms.length ? pick('Добави към търсенето', 'Add to the search') : pick('Търси', 'Search')}>{recordLoading ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}</button>
         </label>
-        <button className="search-submit" type="submit" disabled={!canSubmit}>
-          {recordLoading ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : addressIntent ? <MapPin size={17} aria-hidden="true" /> : <Search size={17} aria-hidden="true" />} {recordLoading ? t('search.searching') : addressIntent ? t('search.findAddress') : searchTerms.length ? pick('Добави условие', 'Add condition') : pick('Търси', 'Search')} {!recordLoading && <ArrowRight size={16} className="ml-auto" aria-hidden="true" />}
-        </button>
       </form>
       {queryLength > 0 && <button type="button" className="search-intent-alternative" disabled={addressIntent ? !canAddRecordTerm : !canFindAddress} onClick={addressIntent ? onSubmitAsRecords : onFindAddress}>{addressIntent ? <Search size={14} aria-hidden="true" /> : <MapPin size={14} aria-hidden="true" />}{t(addressIntent ? 'search.asRecords' : 'search.asAddress')}{!addressIntent && <small> · {addressProviderLabel || t('search.addressService')}</small>}</button>}
-      <p className="search-hint" id={`${matchGroup}-hint`}>{addressIntent ? t('search.addressHint') : pick('Думите филтрират регистрите; адресът премества картата.', 'Keywords filter records; an address moves the map.')}</p>
+      <p className={addressIntent ? 'search-hint' : 'sr-only'} id={`${matchGroup}-hint`}>{addressIntent ? t('search.addressHint') : pick('Думите филтрират регистрите; адресът премества картата.', 'Keywords filter records; an address moves the map.')}</p>
       {addressIntent && queryLength > 0 && <p className="search-provider-notice">{t('search.addressProvider', { provider: addressProviderLabel || t('search.addressService') })}</p>}
       {termTooLong && <p className="search-term-limit" id={`${matchGroup}-limit`} role="status">{t(addressIntent ? 'search.addressTooLong' : 'search.termTooLong')}</p>}
       {searchTerms.length > 0 && (
         <div className="search-active-terms">
           <div className="search-terms-heading">
             <h2>{t('search.activeTerms')}</h2>
-            <span className="search-term-count">{searchTerms.length} / 8</span>
+            {searchTerms.length > 5 && <span className="search-term-count">{searchTerms.length} / 8</span>}
             <button type="button" onClick={onClearTerms}>{t('search.clearTerms')}</button>
           </div>
           <ul className="search-term-list" aria-label={t('search.activeTerms')}>

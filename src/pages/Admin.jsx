@@ -131,8 +131,8 @@ export default function Admin() {
             </div>
           </CardHeader>
           <CardContent>
-            <p className="text-[11px] font-medium text-muted-foreground">{t('admin.pipeline')}</p>
-            <p className="mt-1 flex items-start gap-1.5 text-[11px] text-muted-foreground">
+            <p className="text-xs font-medium text-muted-foreground">{t('admin.pipeline')}</p>
+            <p className="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
               <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-emerald-600" aria-hidden="true" />
               {t('admin.pipelineNote')}
             </p>
@@ -166,13 +166,13 @@ export default function Admin() {
                       <li key={run.id} className="flex flex-wrap items-center gap-2 py-2">
                         <StatusPill variant={run.status}>{t(`admin.runStatus.${run.status}`)}</StatusPill>
                         <span className="text-xs font-medium">{run.run_code}</span>
-                        <span className="text-[11px] text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           {formatDateTime(run.started_at, lang)}
                         </span>
-                        <span className="text-[11px] text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           {t(`admin.trigger.${run.trigger}`)}
                         </span>
-                        <span className="ml-auto text-[11px] text-muted-foreground">{run.log_summary}</span>
+                        <span className="ml-auto text-xs text-muted-foreground">{run.log_summary}</span>
                       </li>
                     ))}
                   </ul>

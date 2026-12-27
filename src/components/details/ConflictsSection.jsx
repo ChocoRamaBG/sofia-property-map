@@ -10,7 +10,7 @@ export default function ConflictsSection({ conflicts }) {
 
   return (
     <DetailSection title={t('section.conflicts')} icon={AlertTriangle} meta={t('conflict.warning')}>
-      <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900">
+      <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
         {t('conflict.warning')}
       </p>
       <div className="space-y-2.5">
@@ -33,7 +33,7 @@ export default function ConflictsSection({ conflicts }) {
                       value.value
                     )}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  <p className="mt-0.5 text-xs text-muted-foreground">
                     {t('field.source')}: {value.source_code}
                     {value.dataset_code ? ` · ${value.dataset_code}` : ''}
                     {value.retrieved_date ? ` · ${value.retrieved_date}` : ''}

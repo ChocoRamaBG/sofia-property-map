@@ -45,13 +45,13 @@ export default function SourceLine({ provenance, dataset, source }) {
           href={provenance.source_url}
           target="_blank"
           rel="noreferrer noopener"
-          className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-primary underline-offset-2 hover:underline"
+          className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-2 hover:underline"
         >
           {t('field.source_url')}
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
         </a>
       ) : (
-        <p className="mt-2 text-[11px] text-muted-foreground italic">{t('value.notAvailable')}</p>
+        <p className="mt-2 text-xs text-muted-foreground italic">{t('value.notAvailable')}</p>
       )}
     </div>
   );
@@ -61,8 +61,8 @@ function Row({ label, value }) {
   const { t } = useI18n();
   return (
     <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-2">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
-      <dd className="text-[11px] break-words">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-xs break-words">
         {value ? <span className="font-medium">{value}</span> : <span className="italic text-muted-foreground">{t('value.notAvailable')}</span>}
       </dd>
     </div>

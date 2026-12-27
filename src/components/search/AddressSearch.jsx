@@ -137,7 +137,7 @@ export default function AddressSearch({ onSelectLocation, selectedLocation = nul
           {!loading && <ArrowRight size={16} className="ml-auto" aria-hidden="true" />}
         </button>
       </form>
-      <p id={helpId} className="mt-2 text-[10px] leading-relaxed text-slate-500">{provider && <>{pick('При натискане на „Намери“ адресът се изпраща към ', 'When you press Find, the address is sent to ')}<strong className="font-medium">{provider.label}</strong>. </>}</p>
+      <p id={helpId} className="mt-2 text-xs leading-relaxed text-slate-500">{provider && <>{pick('При натискане на „Намери“ адресът се изпраща към ', 'When you press Find, the address is sent to ')}<strong className="font-medium">{provider.label}</strong>. </>}</p>
       {providerError || provider?.enabled === false ? <div className="mt-2 text-xs leading-relaxed text-slate-600" role="status"><p>{pick('Търсенето по адрес временно не е достъпно.', 'Address search is temporarily unavailable.')}</p><button type="button" className="min-h-11 text-emerald-800 underline underline-offset-2" onClick={() => setProviderRevision((value) => value + 1)}>{pick('Опитай отново', 'Retry')}</button></div> : !provider && <p className="mt-2 text-xs text-slate-500" role="status">{pick('Подготовка на търсенето по адрес…', 'Preparing address search…')}</p>}
       {tooLong && <p className="mt-2 text-xs text-red-700" role="status">{pick('Адресът може да съдържа до 160 знака.', 'The address can contain up to 160 characters.')}</p>}
       {submittedQuery && <div className="mt-3" aria-live="polite" aria-busy={loading}>
@@ -146,19 +146,19 @@ export default function AddressSearch({ onSelectLocation, selectedLocation = nul
             : results.length === 0 ? <>
               <p className="text-xs leading-relaxed text-slate-600">{pick('Не е намерен адрес. Опитайте с пълно име на улицата и номер. Някои адреси липсват в OpenStreetMap.', 'No address found. Try the full street name and house number. Some addresses are missing from OpenStreetMap.')}</p>
               {streetFallback && <div className="mt-2 rounded-lg border border-emerald-200 bg-white p-3">
-                <p className="text-[10px] leading-relaxed text-slate-600">{pick('Можете да потърсите улицата без номера. Резултатът ще показва улица, а не точния адрес.', 'You can look up the street without the house number. The result will locate the street, not the exact address.')}</p>
+                <p className="text-xs leading-relaxed text-slate-600">{pick('Можете да потърсите улицата без номера. Резултатът ще показва улица, а не точния адрес.', 'You can look up the street without the house number. The result will locate the street, not the exact address.')}</p>
                 <button type="button" className="mt-1 flex min-h-11 items-center gap-2 text-xs font-medium text-emerald-800 underline underline-offset-2" onClick={() => lookup(streetFallback)}><MapPin size={14} aria-hidden="true" />{pick('Намери само улицата', 'Find street only')}</button>
-                <p className="text-[10px] leading-relaxed text-slate-500">{streetFallback}</p>
+                <p className="text-xs leading-relaxed text-slate-500">{streetFallback}</p>
               </div>}
             </>
               : <>
-                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-emerald-800">{pick('Изберете място', 'Choose a location')}</p>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-emerald-800">{pick('Изберете място', 'Choose a location')}</p>
                 <ul className="space-y-2">{results.map((result) => <li key={result.id}>
                   <button type="button" onClick={() => onSelectLocation?.({ ...result, query: submittedQuery })} className={`flex min-h-12 w-full items-start gap-2 rounded-lg border p-3 text-left transition-colors hover:border-emerald-400 focus-visible:outline-emerald-600 ${selectedLocation?.id === result.id ? 'border-emerald-400 bg-emerald-100/70' : 'border-emerald-100 bg-white'}`}>
                     <MapPin size={17} className="mt-0.5 shrink-0 text-emerald-700" aria-hidden="true" />
                     <span className="min-w-0 flex-1">
                       <strong className="block text-xs font-medium leading-relaxed text-slate-800">{result.label}</strong>
-                      <small className="mt-1 block text-[10px] leading-relaxed text-slate-500">{result.precision === 'address' ? pick('Адресна точка · приблизително местоположение', 'Address point · approximate location') : result.precision === 'street' ? pick('Улица · номерът не е потвърден', 'Street · house number is not confirmed') : pick('Район или населено място · приблизително местоположение', 'Area or settlement · approximate location')}</small>
+                      <small className="mt-1 block text-xs leading-relaxed text-slate-500">{result.precision === 'address' ? pick('Адресна точка · приблизително местоположение', 'Address point · approximate location') : result.precision === 'street' ? pick('Улица · номерът не е потвърден', 'Street · house number is not confirmed') : pick('Район или населено място · приблизително местоположение', 'Area or settlement · approximate location')}</small>
                     </span>
                     <ArrowUpRight size={14} className="mt-1 shrink-0 text-slate-400" aria-hidden="true" />
                   </button>
@@ -166,12 +166,12 @@ export default function AddressSearch({ onSelectLocation, selectedLocation = nul
               </>}
       </div>}
       {selectedLocation && <div className="mt-3 rounded-lg border border-emerald-200 bg-white p-3">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-800">{pick('Показано на картата', 'Shown on map')}</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">{pick('Показано на картата', 'Shown on map')}</p>
         <p className="mt-1 text-xs leading-relaxed text-slate-700">{selectedLocation.label}</p>
         <button type="button" className="mt-1 inline-flex min-h-11 items-center gap-1 text-xs text-emerald-800 underline underline-offset-2" onClick={() => onClearLocation?.()}><X size={13} aria-hidden="true" />{pick('Премахни адресния маркер', 'Remove address marker')}</button>
       </div>}
-      <p className="mt-3 text-[10px] leading-relaxed text-slate-600">{pick('Адресният маркер служи за ориентация. Изберете отделно кадастрална точка за официалните данни; адресът не доказва връзка с имот.', 'The address marker helps you navigate. Select a cadastral point separately for official records; an address does not establish a parcel match.')}</p>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500">
+      <p className="mt-3 text-xs leading-relaxed text-slate-600">{pick('Адресният маркер служи за ориентация. Изберете отделно кадастрална точка за официалните данни; адресът не доказва връзка с имот.', 'The address marker helps you navigate. Select a cadastral point separately for official records; an address does not establish a parcel match.')}</p>
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
         <a className="underline underline-offset-2" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a>
         {provider && <>
           <a className="underline underline-offset-2" href={provider.policy_url} target="_blank" rel="noopener noreferrer">{pick('Условия на услугата', 'Service usage policy')}</a>
