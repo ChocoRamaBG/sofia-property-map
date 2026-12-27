@@ -107,7 +107,7 @@ def main() -> None:
 
         dashboard = chunk('DevelopmentDashboard')
         market = chunk('MarketDashboard')
-        if not all(marker in market for marker in ('purchase-costs', 'listing-feature-tags', 'estimate-evidence-list', 'construction_type', 'furnishing')):
+        if not all(marker in market for marker in ('purchase-costs', 'offers-filter-bar', 'listing-feature-tags', 'estimate-evidence-list', 'construction_type', 'furnishing')):
             raise ValueError('Deployed market dashboard lacks the buyer budget or listing evidence')
         market_api = read('market.php', 128 * 1024)
         if not all(marker in market_api for marker in ('function market_agency', 'function market_property_features', 'duplicate_peer_count')):

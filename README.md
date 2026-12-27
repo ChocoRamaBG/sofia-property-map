@@ -356,3 +356,7 @@ For static publishing, build with the intended measurement ID, set the FTP_HOST,
     python scripts/deploy_site_ftps.py --input dist
 
 The publisher allowlists compiled assets, index.html, about.html, privacy.html, robots.txt, sitemap.xml and matching Google verification files. It ignores the PHP API, private files, schema and environment files copied into dist. Every uploaded file is retrieved and checked by size and SHA-256; index.html is switched last. Existing assets are retained.
+
+## Listings page
+
+Filters apply at once. The default order ranks only listings with at least eight comparable peers; differences of 60% or more follow because they need checking, and listings that cannot be compared come last. `min_discount` uses the same peer minimum.

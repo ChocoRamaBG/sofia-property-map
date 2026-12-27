@@ -279,6 +279,17 @@ function market_listing_filters(array $summary): array {
     return $filters;
 }
 
+/** A difference counts only against enough similar listings. */
+const MARKET_MIN_PEERS = 8;
+
+/** Trustworthy differences first, then unusual ones that need checking, then
+ * listings that cannot be compared. */
+function market_discount_rank(array $comparison): float {
+    $percent = $comparison['below_median_pct'] ?? null;
+    if (!is_numeric($percent) || ($comparison['peer_count'] ?? 0) < MARKET_MIN_PEERS) return -PHP_FLOAT_MAX;
+    return $percent >= 60 ? (float)$percent - 1e9 : (float)$percent;
+}
+
 function market_matches(array $row, array $filters): bool {
     foreach (['neighborhood' => 'neighborhood_key', 'type' => 'type_key', 'vat' => 'vat_basis'] as $parameter => $field) if ($filters[$parameter] !== '' && $row[$field] !== $filters[$parameter]) return false;
     if ($filters['seller'] !== '' && ($row['seller_type'] ?? 'unknown') !== $filters['seller']) return false;
@@ -300,7 +311,7 @@ function market_matches(array $row, array $filters): bool {
             && ($row['change']['price_basis_changed'] ?? false) === false;
         if (!$knownVatCandidate && !$unknownVatCandidate) return false;
     }
-    if ($filters['min_discount'] !== null && (!is_numeric($comparison['below_median_pct'] ?? null) || $comparison['below_median_pct'] < $filters['min_discount'])) return false;
+    if ($filters['min_discount'] !== null && (!is_numeric($comparison['below_median_pct'] ?? null) || ($comparison['peer_count'] ?? 0) < MARKET_MIN_PEERS || $comparison['below_median_pct'] < $filters['min_discount'])) return false;
     return $filters['change'] === '' || ($row['change']['kind'] ?? '') === $filters['change'];
 }
 
@@ -428,7 +439,7 @@ try {
             if (!market_matches($row, $filters)) continue;
             // Retain only a compact sort/reference tuple, never 50k full offers.
             $sort = $filters['sort'];
-            $rank = $sort === 'discount' ? ($row['comparison']['below_median_pct'] ?? -PHP_FLOAT_MAX)
+            $rank = $sort === 'discount' ? market_discount_rank($row['comparison'])
                 : ($sort === 'newest' ? ($row['first_seen_at'] ?? $row['last_modified_at'] ?? '') : ($row[$sort === 'price' ? 'price_eur' : 'eur_per_sqm'] ?? PHP_FLOAT_MAX));
             $references[] = [$rank, $row['id'], $shardIndex, $rowIndex];
         }
