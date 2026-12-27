@@ -22,7 +22,7 @@ export default function FieldRow({ label, value, hint, className }) {
         ) : (
           <span className="font-medium break-words">{value}</span>
         )}
-        {hint ? <span className="mt-0.5 block text-[11px] text-muted-foreground">{hint}</span> : null}
+        {hint ? <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span> : null}
       </dd>
     </div>
   );

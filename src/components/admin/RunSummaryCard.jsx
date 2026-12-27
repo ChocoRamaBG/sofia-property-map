@@ -29,7 +29,7 @@ export default function RunSummaryCard({ title, run }) {
             <div className="flex flex-wrap items-center gap-1.5">
               <StatusPill variant={run.status}>{t(`admin.runStatus.${run.status}`)}</StatusPill>
               <StatusPill variant="muted">{t(`admin.trigger.${run.trigger}`)}</StatusPill>
-              <span className="text-[11px] text-muted-foreground">{run.run_code}</span>
+              <span className="text-xs text-muted-foreground">{run.run_code}</span>
             </div>
             <p className="mt-2 text-xs font-medium">
               {formatDateTime(run.finished_at || run.started_at, lang)}
@@ -37,18 +37,18 @@ export default function RunSummaryCard({ title, run }) {
             </p>
             <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">
               <div>
-                <dt className="text-[11px] text-muted-foreground">{t('admin.processed')}</dt>
+                <dt className="text-xs text-muted-foreground">{t('admin.processed')}</dt>
                 <dd className="text-sm font-semibold">{run.parcels_processed ?? 0}</dd>
               </div>
               {STAT_KEYS.map(([field, label]) => (
                 <div key={field}>
-                  <dt className="text-[11px] text-muted-foreground">{t(label)}</dt>
+                  <dt className="text-xs text-muted-foreground">{t(label)}</dt>
                   <dd className="text-sm font-semibold">{run[field] ?? 0}</dd>
                 </div>
               ))}
             </dl>
             {run.log_summary ? (
-              <p className="mt-3 rounded-md bg-muted p-2 text-[11px] text-muted-foreground">{run.log_summary}</p>
+              <p className="mt-3 rounded-md bg-muted p-2 text-xs text-muted-foreground">{run.log_summary}</p>
             ) : null}
           </>
         )}

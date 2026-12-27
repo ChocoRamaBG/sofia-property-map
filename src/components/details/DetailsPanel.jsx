@@ -6,8 +6,8 @@ import { displayDate, fieldLabel, fieldValue, REGISTER_COLORS } from '@/lib/regi
 import { realEstateApi } from '@/api/realEstateApi';
 import CadastralSummary from '@/components/details/CadastralSummary';
 import '@/components/map/MyPlots.css';
+import PlotSummary from './PlotSummary';
 import DocumentCompanies from './DocumentCompanies';
-import DevelopmentTimeline from './DevelopmentTimeline';
 import DocumentTypeIcon from '@/components/DocumentTypeIcon';
 import RegisteredBusinesses from './RegisteredBusinesses';
 import ParcelCatalogueStatus from './ParcelCatalogueStatus';
@@ -170,35 +170,25 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
   const overview = collectOverview(sources, lang);
   const mainOverview = overview.filter((field) => ['address', 'district'].includes(field.key));
   const additionalOverview = overview.filter((field) => !['address', 'district'].includes(field.key));
-  const featuredSource = sources.find((source) => source.code.startsWith('exploitation_certificates') && source.documents.length)
-    || sources.find((source) => source.documents.length);
   function overviewFields(fields) {
     return <dl className="property-overview-fields">{fields.map((field) => <div className="property-overview-field" key={field.key}><dt>{t(`panel.overview.${field.key}`)}</dt><dd>{field.values.map((entry) => <div className="property-overview-value" key={entry.value}><p>{entry.value}</p><div className="overview-value-sources">{[...entry.sources.values()].map((source) => <button type="button" key={source.code} onClick={() => goToSource(source.code)} title={sourceLabel(source, lang)}>{sourceShortLabel(source, lang, t)}<ArrowDown size={10} aria-hidden="true" /></button>)}</div></div>)}</dd></div>)}</dl>;
   }
+  const myPlotButton = onToggleMyPlot && <button type="button" className="my-plot-add" aria-pressed={inMyPlots} onClick={() => onToggleMyPlot(key)}><Star size={16} fill={inMyPlots ? 'currentColor' : 'none'} aria-hidden="true" />{inMyPlots ? (lang === 'bg' ? 'В Моите имоти · премахни' : 'In My plots · remove') : (lang === 'bg' ? 'Добави в Моите имоти' : 'Add to My plots')}</button>;
   return (
     <div className="details-panel detail-panels" onKeyDown={(event) => { if (closeOnEscape && event.key === 'Escape' && !event.defaultPrevented) { event.stopPropagation(); onClose?.(); } }}>
       {onBackToActivity && <button className="details-back-search" type="button" onClick={onBackToActivity}><ArrowLeft size={17} aria-hidden="true" /><span>{lang === 'bg' ? 'Обратно към списъка с документи' : 'Back to the document list'}</span></button>}
       {onBackToSearch && <button className="details-back-search" type="button" onClick={onBackToSearch}><ArrowLeft size={17} aria-hidden="true" /><span>{t('panel.backToSearch')}</span></button>}
       <div className="details-header">
-        <div><p className="eyebrow">{t('panel.title')}</p><h2 ref={heading} tabIndex={-1}>{plot.cadastral_id}</h2><span className="details-coordinate-type"><MapPin size={12} />{locationAvailable ? (officialCoordinate ? (lang === 'bg' ? 'Точка в официалния парцел' : 'Point inside the official parcel') : (lang === 'bg' ? 'Координатна точка' : 'Coordinate point')) : t('panel.noCoordinate')}</span></div>
+        <div><p className="eyebrow">{t('panel.title')}</p><h2 ref={heading} tabIndex={-1}>{plot.cadastral_id}</h2></div>
         <div className="details-header-actions"><button type="button" onClick={copyId} aria-label={copied ? t('panel.copied') : t('panel.copyId')} title={copied ? t('panel.copied') : t('panel.copyId')}>{copied ? <Check size={17} className="text-emerald-700" /> : <Copy size={17} />}</button>{onClose && <button type="button" onClick={onClose} aria-label={t('panel.close')}><X size={19} /></button>}</div>
       </div>
       <div className="details-scroll" ref={scrollArea}>
-        {onToggleMyPlot && <button type="button" className="my-plot-add" aria-pressed={inMyPlots} onClick={() => onToggleMyPlot(key)}><Star size={16} fill={inMyPlots ? 'currentColor' : 'none'} aria-hidden="true" />{inMyPlots ? (lang === 'bg' ? 'В Моите имоти · премахни' : 'In My plots · remove') : (lang === 'bg' ? 'Добави в Моите имоти' : 'Add to My plots')}</button>}
         {(state.loading || state.key !== key || state.error) && <BoundaryDimensions parcel={parcel} currentKey={key} lang={lang} t={t} />}
         {state.loading || state.key !== key ? <div className="details-loading"><Loader2 size={24} className="animate-spin" /><span>{t('panel.loading')}</span></div> : state.error ? <div className="details-error" role="alert">{t('panel.loadError')}<p>{state.error}</p></div> : <>
-          <ParcelCatalogueStatus status={plot.catalogue_status} source={plot.catalogue_source} lang={lang} />
-          <CertificateStatus documents={certificateDocuments} sources={sources} lang={lang} t={t} onOpenSource={goToSource} />
+          {plot.catalogue_status === 'not_in_latest_snapshot' && <ParcelCatalogueStatus status={plot.catalogue_status} source={plot.catalogue_source} lang={lang} />}
+          <PlotSummary cadastre={currentData?.cadastre} sources={sources} onOpenSource={goToSource} />
+          {myPlotButton}
           {sources.length > 0 && <DocumentCompanies sources={sources} onFindCompany={onFindCompany} />}
-          <CadastralSummary cadastre={currentData?.cadastre} status={currentData?.cadastre_status} />
-          <BoundaryDimensions parcel={parcel} currentKey={key} lang={lang} t={t} />
-          {featuredSource && <section className="detail-featured-document"><h3>{lang === 'bg' ? 'Ключов свързан документ' : 'Key linked record'}</h3><p>{sourceShortLabel(featuredSource, lang, t)}</p><RegisterDocument source={featuredSource} document={featuredSource.documents[0]} lang={lang} t={t} /></section>}
-          <section className="property-overview">
-            <div className="property-overview-heading"><div><h3>{t('panel.overview')}</h3><p>{t('panel.overviewHelp')}</p></div><span className="property-record-total">{t('panel.recordsCount', { n: count })}</span></div>
-            {overviewFields(mainOverview)}
-            {additionalOverview.length > 0 && <details className="detail-section-disclosure"><summary>{lang === 'bg' ? 'Описание и обхват на строежите' : 'Construction descriptions and scope'}<span>{additionalOverview.reduce((total, field) => total + field.values.length, 0)}</span><ChevronDown size={15} aria-hidden="true" /></summary>{overviewFields(additionalOverview)}</details>}
-          </section>
-          <DevelopmentTimeline sources={sources} lang={lang} onOpenSource={goToSource} />
           <div className="record-summary"><h3>{t('panel.allAvailableRecords')}</h3><span>{t('panel.recordsCount', { n: count })}</span></div>
           {count > 0 && <p className="record-versions-note">{t('panel.recordVersions')}</p>}
           {sources.length === 0 && <div className="no-records"><FileText size={25} /><p>{t('panel.noRecords')}</p><a href={CITY.registerUrl} target="_blank" rel="noreferrer">{t('panel.openSource')}<ArrowUpRight size={14} /></a></div>}
@@ -209,9 +199,24 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
             {source.documents.length > 1 && <details className="source-additional-records"><summary>{lang === 'bg' ? 'Още записи от този регистър' : 'More records from this register'}<span>{source.documents.length - 1}</span><ChevronDown size={15} aria-hidden="true" /></summary>{source.documents.slice(1).map((document) => <details className="register-record-disclosure" key={document.id}><summary><DocumentTypeIcon type={source.code} size={15} /><span><strong>{recordTitle(source, document, lang, t)}</strong><small>{document.issued_at ? displayDate(document.issued_at, lang) : t('dataset.dateUnknown')}</small></span><ChevronDown size={15} aria-hidden="true" /></summary><RegisterDocument source={source} document={document} lang={lang} t={t} hideHeading /></details>)}</details>}
           </details>)}</div>
           {CITY.companies && <RegisteredBusinesses cadastralId={key} lang={lang} />}
+          {count > 0 && <details className="details-more"><summary>{lang === 'bg' ? 'Адрес и описание на строежите' : 'Address and project descriptions'}<ChevronDown size={17} aria-hidden="true" /></summary>
+          <section className="property-overview">
+            <div className="property-overview-heading"><div><h3>{t('panel.overview')}</h3><p>{t('panel.overviewHelp')}</p></div><span className="property-record-total">{t('panel.recordsCount', { n: count })}</span></div>
+            {overviewFields(mainOverview)}
+            {additionalOverview.length > 0 && <details className="detail-section-disclosure"><summary>{lang === 'bg' ? 'Описание и обхват на строежите' : 'Construction descriptions and scope'}<span>{additionalOverview.reduce((total, field) => total + field.values.length, 0)}</span><ChevronDown size={15} aria-hidden="true" /></summary>{overviewFields(additionalOverview)}</details>}
+          </section>
+          </details>}
+          <details className="details-more" open={currentData?.cadastre?.status === 'ambiguous' || undefined}><summary>{lang === 'bg' ? 'Кадастрални данни' : 'Cadastral data'}<ChevronDown size={17} aria-hidden="true" /></summary>
+          <CadastralSummary cadastre={currentData?.cadastre} status={currentData?.cadastre_status} />
+          <BoundaryDimensions parcel={parcel} currentKey={key} lang={lang} t={t} />
+          </details>
+          <details className="details-more"><summary>{lang === 'bg' ? 'За данните' : 'About the data'}<ChevronDown size={17} aria-hidden="true" /></summary>
+          {plot.catalogue_status !== 'not_in_latest_snapshot' && <ParcelCatalogueStatus status={plot.catalogue_status} source={plot.catalogue_source} lang={lang} />}
+          <CertificateStatus documents={certificateDocuments} sources={sources} lang={lang} t={t} onOpenSource={goToSource} />
           <details className="evidence-details"><summary><Link2 size={15} />{t('panel.matchMethod')}</summary><p>{t('panel.matchHelp')}</p></details>
           <details className="evidence-details"><summary><MapPin size={15} aria-hidden="true" />{t('panel.coordinateSource')}<ChevronDown size={14} aria-hidden="true" /></summary>{locationAvailable && <p className="detail-coordinate-value">{Number(plot.lat).toFixed(6)}, {Number(plot.lng).toFixed(6)}</p>}<p>{locationAvailable ? coordinateEvidence : t('panel.noCoordinateHelp')}</p></details>
           <p className="details-disclaimer">{t('panel.disclaimer')}</p>
+          </details>
         </>}
       </div>
     </div>

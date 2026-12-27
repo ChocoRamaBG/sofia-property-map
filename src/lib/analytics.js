@@ -154,6 +154,8 @@ export function hasAnalyticsConfiguration() {
   return configured;
 }
 
+export const ANALYTICS_SETTINGS_EVENT = 'sofiapermits:analytics-settings';
+
 export function getAnalyticsConsent() {
   return consent;
 }

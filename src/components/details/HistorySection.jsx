@@ -22,17 +22,17 @@ export default function HistorySection({ history }) {
                 <StatusPill variant={VARIANT[entry.change_type] || 'info'}>
                   {t(`history.${entry.change_type}`)}
                 </StatusPill>
-                <span className="text-[11px] text-muted-foreground">{formatDateTime(entry.changed_at, lang)}</span>
+                <span className="text-xs text-muted-foreground">{formatDateTime(entry.changed_at, lang)}</span>
               </div>
               {entry.run_code ? (
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   {t('admin.runs')}: {entry.run_code}
                 </p>
               ) : null}
               {entry.changed_fields && entry.changed_fields.length ? (
                 <ul className="mt-1 space-y-0.5">
                   {entry.changed_fields.map((change, index) => (
-                    <li key={index} className="text-[11px]">
+                    <li key={index} className="text-xs">
                       <span className="font-medium">{change.field}</span>
                       {change.field === 'record' ? null : (
                         <>

@@ -11,7 +11,7 @@ export default function DetailSection({ title, meta, icon: Icon, defaultOpen = t
         {Icon ? <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" /> : null}
         <span className="min-w-0 flex-1">
           <span className="block font-heading text-sm font-semibold">{title}</span>
-          {meta ? <span className="block truncate text-[11px] text-muted-foreground">{meta}</span> : null}
+          {meta ? <span className="block truncate text-xs text-muted-foreground">{meta}</span> : null}
         </span>
         <ChevronDown
           className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')}

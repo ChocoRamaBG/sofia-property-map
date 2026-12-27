@@ -63,7 +63,7 @@ export default function ParserLogTable({ logs }) {
               .filter((l) => l.error_message || (l.messages && l.messages.length))
               .map((log) => (
                 <div key={`${log.id}-msg`} className="rounded-md border border-border bg-background/60 p-2.5">
-                  <p className="text-[11px] font-semibold">
+                  <p className="text-xs font-semibold">
                     {log.dataset_code}
                     {log.error_message ? (
                       <span className="ml-1.5 font-normal text-rose-700">
@@ -74,7 +74,7 @@ export default function ParserLogTable({ logs }) {
                   {log.messages && log.messages.length ? (
                     <ul className="mt-1 space-y-0.5">
                       {log.messages.map((message, index) => (
-                        <li key={index} className="text-[11px] text-muted-foreground">
+                        <li key={index} className="text-xs text-muted-foreground">
                           {message}
                         </li>
                       ))}

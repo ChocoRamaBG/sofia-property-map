@@ -38,7 +38,7 @@ export default function ConfidenceSection({ parcel }) {
       </dl>
 
       <div className="mt-3">
-        <h4 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {t('value.missingValues')}
         </h4>
         {missing.length ? (
@@ -52,7 +52,7 @@ export default function ConfidenceSection({ parcel }) {
             ))}
           </ul>
         ) : (
-          <p className="mt-1 text-[11px] text-muted-foreground">{t('value.noneMissing')}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{t('value.noneMissing')}</p>
         )}
       </div>
     </DetailSection>

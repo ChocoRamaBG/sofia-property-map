@@ -16,7 +16,7 @@ function BuildingCard({ building, links, lang, t, pick }) {
           <p className="truncate text-xs font-semibold">
             {pick(building.name_bg, building.name_en) || building.building_id}
           </p>
-          <p className="truncate text-[11px] text-muted-foreground">
+          <p className="truncate text-xs text-muted-foreground">
             {pick(building.building_type_bg, building.building_type_en)}
           </p>
         </div>
@@ -65,14 +65,14 @@ export default function BuildingsSection({ buildings, linksByBuilding }) {
       {buildings.length === 0 ? (
         <div>
           <p className="text-xs text-muted-foreground">{t('building.none')}</p>
-          <p className="mt-2 flex items-start gap-1.5 rounded-md bg-muted p-2 text-[11px] text-muted-foreground">
+          <p className="mt-2 flex items-start gap-1.5 rounded-md bg-muted p-2 text-xs text-muted-foreground">
             <Info className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
             {t('building.separateNote')}
           </p>
         </div>
       ) : (
         <div className="space-y-2.5">
-          <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+          <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
             <Info className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
             {t('building.separateNote')}
           </p>

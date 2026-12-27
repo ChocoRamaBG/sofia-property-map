@@ -167,6 +167,8 @@ const DICT = {
   'panel.matchMethod': { bg: 'Как е свързан записът', en: 'How records are linked' },
   'panel.matchHelp': { bg: 'Регистровите документи се свързват само когато в извлечения текст има точно съвпадение на кадастралния идентификатор. Не се прави съпоставяне по адрес или близост.', en: 'Register documents are linked only when extracted text contains an exact cadastral identifier match. No address or proximity matching is used.' },
   'panel.registerRecords': { bg: 'Свързани регистрови записи', en: 'Linked register records' },
+  'panel.recordsCount.one': { bg: '1 запис', en: '1 record' },
+  'search.matches.one': { bg: '1 съвпадение', en: '1 match' },
   'panel.recordsCount': { bg: '{n} записа', en: '{n} records' },
   'panel.noRecords': { bg: 'В заредените снимки няма запис с точно съвпадащ кадастрален идентификатор. Това не доказва липса на документ в оригиналния регистър.', en: 'No record with an exact cadastral identifier match appears in the loaded snapshots. This does not prove that no document exists in the original register.' },
   'panel.snapshotFile': { bg: 'Локална снимка: {file}', en: 'Local snapshot: {file}' },
@@ -396,7 +398,7 @@ export function LanguageProvider({ children }) {
 
   const value = useMemo(() => {
     const t = (key, vars) => {
-      const entry = DICT[key];
+      const entry = (vars && String(vars.n) === '1' && DICT[`${key}.one`]) || DICT[key];
       let out = entry ? entry[lang] || entry.en || key : key;
       if (vars) {
         Object.keys(vars).forEach((k) => {
