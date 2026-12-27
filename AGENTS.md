@@ -17,6 +17,13 @@ This is a static React/Vite frontend with a PHP JSON API and MySQL database for 
 - Submitted search phrases must constrain every matching viewport point and cluster, independently of the forty-result preview. Match original scalar field values and identifiers case-insensitively, exclude workbook/source audit names from text search, and combine phrases at parcel level with all/any modes. Keep search values out of analytics. Preserve submitted phrases when opening results or selecting no-linked-records.
 - Do not add credentials to frontend code, generated SQL, source control, or public files. Use public/private/config.php only on the host; it is excluded from git.
 
+## Cities
+
+- `scripts/city_profiles.py` and `public/city.php` hold the matching fixed city identities; `src/lib/city.js` holds the interface settings. One Python process works on one city chosen with PERMITS_CITY; one API request selects a known `city` key. Sofia is the default and keeps its original private layout. Each other city has its own pointers and immutable snapshots under private/cities/<key>/ and never falls back to Sofia registers or MySQL rows. Keep separate datasets: the Sofia parcel index is close to the 10,000,000-byte hosting limit.
+- Burgas uses the single official KAIS export for EKATTE 07079 (no cadastral districts) and the municipality's yearly permit and put-into-use files on data.egov.bg. The put-into-use register covers categories IV and V only, and no design-visa register is published; say so rather than showing an empty type. The other settlements of Burgas Municipality are outside the map. Offers, companies and market statistics remain Sofia-only.
+- Burgas permits link only through a complete stated parcel identifier. Do not shorten building or apartment identifiers to a parcel. Withhold natural persons' names from the older applicant columns. Stop on an unrecognized file, year gap or column layout. data.egov.bg refuses GitHub's servers: build from the committed dated capture and never disguise or reroute the request.
+- The new-permits filter counts back from the newest published permit, not from today, because registers are published with a delay. A permit does not establish that a plot is for sale or that construction started.
+
 ## Hosting
 
 - Target InfinityFree's static-file, PHP, and MySQL environment. Do not add Base44 auth, entities, or deploy dependencies.

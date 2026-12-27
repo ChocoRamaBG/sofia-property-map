@@ -113,7 +113,8 @@ function development_text($value, int $limit = 2000): ?string {
     if (in_array(development_normalize($text), ['', '-', '—', '–', 'n/a', 'null', 'няма'], true)) return null;
     // A summary never needs an email address, telephone or personal identifier.
     $text = preg_replace('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/iu', '[скрит контакт]', $text);
-    $text = preg_replace('/(?<![0-9])(?:\+359|00359|0)[\s().\-]*(?:[0-9][\s().\-]*){8,9}(?![0-9])/u', '[скрит контакт]', $text);
+    // Burgas parcel identifiers start with 0 and must not look like a telephone.
+    $text = preg_replace('/(?<![0-9])(?![0-9]{5}\.[0-9]{1,6}\.[0-9]{1,6})(?:\+359|00359|0)[\s().\-]*(?:[0-9][\s().\-]*){8,9}(?![0-9])/u', '[скрит контакт]', $text);
     $text = preg_replace('/(?<![0-9])[0-9]{10}(?![0-9])/u', '[скрит идентификатор]', $text);
     if (function_exists('mb_substr')) return mb_substr($text, 0, $limit, 'UTF-8');
     preg_match('/^.{0,' . $limit . '}/us', $text, $match);

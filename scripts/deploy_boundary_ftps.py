@@ -20,9 +20,10 @@ from build_boundary_snapshot import (
     json_bytes, read_json, write_new,
     catalogue_ids, CADASTRAL_ID,
 )
+from city_profiles import CITY, PRIVATE_ROOT, ensure_city_directory
 from deploy_site_ftps import read_remote
 
-PRIVATE = '/htdocs/private'
+PRIVATE = CITY.private
 ACTIVE = f'{PRIVATE}/boundaries-active.json'
 SNAPSHOTS = f'{PRIVATE}/boundary-snapshots'
 MAX_STATE_BYTES = MAX_MANIFEST_BYTES * 4
@@ -149,6 +150,9 @@ def verify_catalogue_readers(ftp: FTP_TLS) -> None:
     required = {'parcel-catalogue.php': ('function parcel_catalogue_viewport', 'official_geometry_interior'),
                 'boundary-data.php': ('parcel_catalogue_available', 'mapped_point_count'),
                 'api.php': ('parcel_catalogue_viewport', 'parcel_catalogue_search')}
+    if CITY.private != PRIVATE_ROOT:
+        required['city.php'] = (f"'ekatte' => '{CITY.ekatte}'", 'function city_private_path')
+        required['api.php'] += ('city_private_path',)
     for filename, markers in required.items():
         source = read_remote(ftp, f'/htdocs/{filename}', 128 * 1024).decode('utf-8')
         if not all(marker in source for marker in markers):
@@ -230,9 +234,10 @@ def main() -> None:
         ftp.connect(credentials['FTP_HOST'], 21)
         ftp.login(credentials['FTP_USER'], credentials['FTP_PASSWORD'])
         ftp.prot_p()
-        protection = read_remote(ftp, f'{PRIVATE}/.htaccess', 16 * 1024).decode('utf-8')
+        protection = read_remote(ftp, f'{PRIVATE_ROOT}/.htaccess', 16 * 1024).decode('utf-8')
         if not any(re.fullmatch(r'(?:deny\s+from\s+all|require\s+all\s+denied)', line.strip(), re.I) for line in protection.splitlines()):
             raise ValueError('Private hosting directory lacks HTTP access protection')
+        ensure_city_directory(ftp)
         if args.operation == 'fetch':
             raw = pointer(ftp)
             state = {'version': 1, 'remote': ACTIVE, 'present': raw is not None,

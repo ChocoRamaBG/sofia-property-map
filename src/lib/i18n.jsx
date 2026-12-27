@@ -1,10 +1,11 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { CITY } from '@/lib/city';
 
 const DICT = {
-  'app.title': { bg: 'Проверка на имоти в София', en: 'Sofia Property Register' },
+  'app.title': { bg: `Проверка на имоти в ${CITY.bg}`, en: `${CITY.en} Property Register` },
   'app.subtitle': { bg: 'Строителни документи на картата', en: 'Construction records on the map' },
   'app.officialRegister': { bg: 'Официален регистър', en: 'Official register' },
-  'search.eyebrow': { bg: 'СОФИЯ · ПРОВЕРКА НА ИМОТ', en: 'SOFIA · PROPERTY LOOKUP' },
+  'search.eyebrow': { bg: `${CITY.bg.toLocaleUpperCase('bg')} · ПРОВЕРКА НА ИМОТ`, en: `${CITY.en.toUpperCase()} · PROPERTY LOOKUP` },
   'search.heading': { bg: 'Намерете имот или адрес', en: 'Find a property or address' },
   'search.description': { bg: 'Адресът намира място на картата. Търсенето по фирма, документ или идентификатор показва съвпадащите имоти.', en: 'An address locates a place on the map. Company, document and identifier searches show matching plots.' },
   'search.mobile': { bg: 'Търсене и филтри', en: 'Search & filters' },
@@ -119,7 +120,7 @@ const DICT = {
   'dataset.dateUnknown': { bg: 'Дата на извличане: неизвестна', en: 'Capture date: unknown' },
   'dataset.loaded': { bg: 'Последно зареждане: {date}', en: 'Last data load: {date}' },
   'dataset.snapshotHelp': { bg: 'Записите са извлечения от общинските регистри. Проверете актуалния документ в официалния източник.', en: 'Records are snapshots of the municipal registers. Verify the current document in the official source.' },
-  'map.city': { bg: 'София', en: 'Sofia' },
+  'map.city': { bg: CITY.bg, en: CITY.en },
   'map.pointsInView': { bg: 'имота в този изглед', en: 'plots in this view' },
   'map.howTitle': { bg: 'Приближете до имота', en: 'Zoom in to a property' },
   'map.howHelp': { bg: 'Големите кръгове показват броя имоти в групата. Натиснете кръг или приближете — групите постепенно се разделят. После изберете отделна точка за всички налични записи.', en: 'Large circles show the number of plots in each group. Select a circle or zoom in to split groups gradually. Then select an individual point to see all available records.' },

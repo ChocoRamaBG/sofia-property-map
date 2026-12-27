@@ -1,9 +1,10 @@
+import { withCity } from '@/lib/city';
 import { propertyFilterParams } from '@/lib/propertyFilters';
 
 const API_URL = import.meta.env.VITE_API_URL || './api.php';
 
 async function request(action, params = {}, signal) {
-  const url = new URL(API_URL, window.location.href);
+  const url = withCity(new URL(API_URL, window.location.href));
   url.searchParams.set('action', action);
   Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== null) url.searchParams.set(key, String(value));

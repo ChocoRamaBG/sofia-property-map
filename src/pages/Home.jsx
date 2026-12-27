@@ -4,6 +4,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useI18n } from '@/lib/i18n';
+import { CITY } from '@/lib/city';
 import { trackEvent } from '@/lib/analytics';
 import { displayCount, displayDate } from '@/lib/registerUi';
 import { activeFilterCount, invalidFilterArea, invalidFilterDates, invalidFilterSearch, normalizePropertyFilters, readPropertyFilters, SEARCH_TERM_LIMIT, SEARCH_TERM_LENGTH_LIMIT, writePropertyFilters } from '@/lib/propertyFilters';
@@ -20,7 +21,7 @@ import useBusinessViewport from '@/hooks/useBusinessViewport';
 import CompanyMapPanel, { BusinessMapStatus } from '@/components/map/CompanyMapPanel';
 import '@/components/AppShell.css';
 
-const INITIAL_VIEW = { center: [42.684, 23.333], zoom: 13 };
+const INITIAL_VIEW = { center: CITY.center, zoom: CITY.zoom };
 const DevelopmentDashboard = lazy(() => import('@/components/development/DevelopmentDashboard'));
 const MarketDashboard = lazy(() => import('@/components/market/MarketDashboard'));
 const MapView = lazy(() => import('@/components/map/MapView'));
@@ -28,16 +29,19 @@ const DetailsPanel = lazy(() => import('@/components/details/DetailsPanel'));
 const BusinessAddressDetails = lazy(() => import('@/components/details/BusinessAddressDetails'));
 const AddressSearch = lazy(() => import('@/components/search/AddressSearch'));
 function watchingEnabled() {
+  if (!CITY.offers) return false;
   try { return JSON.parse(localStorage.getItem('sofiapermits.market.watching.v1') || 'null')?.enabled === true; } catch { return false; }
 }
 function initialParcelMode() {
   try { return localStorage.getItem('sofiapermits.parcel-display.v1') === 'boundaries' ? 'boundaries' : 'points'; } catch { return 'points'; }
 }
+const WORKSPACES = ['map', 'offers', 'activity'].filter((name) => name !== 'offers' || CITY.offers);
+const requestedMapDataset = () => CITY.companies && new URL(window.location.href).searchParams.get('layer') === 'companies' ? 'companies' : 'properties';
 const readWorkspace = () => {
   const fragment = window.location.hash.slice(1);
-  if (['map', 'offers', 'activity'].includes(fragment)) return fragment;
+  if (WORKSPACES.includes(fragment)) return fragment;
   const requested = new URLSearchParams(window.location.search).get('view');
-  return ['offers', 'activity'].includes(requested) ? requested : 'map';
+  return WORKSPACES.includes(requested) ? requested : 'map';
 };
 
 function DatasetSummary({ meta }) {
@@ -73,13 +77,13 @@ export default function Home() {
   const [hoveredKey, setHoveredKey] = useState(null);
   const [baseLayer, setBaseLayer] = useState('standard');
   const [parcelMode, setParcelMode] = useState(initialParcelMode);
-  const [mapDataset, setMapDataset] = useState(() => new URL(window.location.href).searchParams.get('layer') === 'companies' ? 'companies' : 'properties');
+  const [mapDataset, setMapDataset] = useState(requestedMapDataset);
   const mapDatasetRef = useRef(mapDataset);
   mapDatasetRef.current = mapDataset;
   const [businessMapDraft, setBusinessMapDraft] = useState('');
   const [businessMapQuery, setBusinessMapQuery] = useState('');
   const [businessMapLevel, setBusinessMapLevel] = useState('all');
-  const [businessFitRequest, setBusinessFitRequest] = useState(() => new URL(window.location.href).searchParams.get('layer') === 'companies' ? { query: '', level: 'all', generation: 0 } : null);
+  const [businessFitRequest, setBusinessFitRequest] = useState(() => requestedMapDataset() === 'companies' ? { query: '', level: 'all', generation: 0 } : null);
   const [boundaryStatus, setBoundaryStatus] = useState(null);
   const [boundaryRevision, setBoundaryRevision] = useState(0);
   const [query, setQuery] = useState('');
@@ -104,6 +108,7 @@ export default function Home() {
   const [addressVisited, setAddressVisited] = useState(false);
   const [developmentVisited, setDevelopmentVisited] = useState(() => readWorkspace() === 'activity');
   const [returnToDevelopment, setReturnToDevelopment] = useState(false);
+  const [permitListRequest, setPermitListRequest] = useState(null);
   const pendingMapNavigation = useRef(null);
   const [marketAlertCount, setMarketAlertCount] = useState(0);
   const searchRequest = useRef(0);
@@ -126,7 +131,7 @@ export default function Home() {
   const { parcels, isLoading, truncated, total, apiError, filterError, refetch: refetchViewport } = useViewportParcels(bounds, filters, workspace === 'map' && mapDataset === 'properties');
   const businessViewport = useBusinessViewport(bounds, businessMapQuery, workspace === 'map' && mapDataset === 'companies', businessMapLevel);
   const changeMapDataset = useCallback((next) => {
-    if (!['companies', 'properties'].includes(next)) return;
+    if (!['companies', 'properties'].includes(next) || (next === 'companies' && !CITY.companies)) return;
     const generation = ++navigationGeneration.current;
     pendingAddressNavigation.current = null;
     setSelected(null); setMapDataset(next);
@@ -190,7 +195,7 @@ export default function Home() {
     return () => window.removeEventListener('hashchange', update);
   }, []);
   const changeWorkspace = useCallback((next) => {
-    if (!['map', 'offers', 'activity'].includes(next)) return;
+    if (!WORKSPACES.includes(next)) return;
     if (next === 'activity') setDevelopmentVisited(true);
     if (next === 'map') setMapVisited(true);
     if (next === 'offers') setMarketVisited(true);
@@ -337,8 +342,12 @@ export default function Home() {
     handleFilterChange({ recordTypes: selectedTypes, match: 'any', dateFrom: value.date_from || (year ? `${year}-01-01` : ''), dateTo: value.date_to || (year ? `${year}-12-31` : ''), district: value.district || '', searchTerms: phrases });
     fitSearchResults.current = phrases.length > 0;
     setReturnToDevelopment(true); changeWorkspace('map');
-    mapRef.current?.setView(INITIAL_VIEW.center, 11, { animate: false });
+    mapRef.current?.setView(INITIAL_VIEW.center, CITY.overviewZoom, { animate: false });
   }, [changeWorkspace, handleFilterChange, changeMapDataset]);
+  const openPermitList = useCallback(({ from }) => {
+    setPermitListRequest((current) => ({ id: (current?.id || 0) + 1, date_from: from, type: 'building_permits' }));
+    changeWorkspace('activity');
+  }, [changeWorkspace]);
   const editFilters = useCallback(() => {
     if (isMobile) setSearchOpen(true);
     else {
@@ -497,10 +506,10 @@ export default function Home() {
 
   const sidebar = <>
     <div className="map-sidebar-toolbar">
-    <div className="map-dataset-switch" role="group" aria-label={lang === 'bg' ? 'Слой на картата' : 'Map layer'}>
+    {CITY.companies ? <div className="map-dataset-switch" role="group" aria-label={lang === 'bg' ? 'Слой на картата' : 'Map layer'}>
       <button type="button" aria-pressed={mapDataset === 'properties'} onClick={() => changeMapDataset('properties')}><MapPin size={16} aria-hidden="true" />{lang === 'bg' ? 'Имоти' : 'Properties'}</button>
       <button type="button" aria-pressed={mapDataset === 'companies'} onClick={() => changeMapDataset('companies')}><Building2 size={16} aria-hidden="true" />{lang === 'bg' ? 'Фирми' : 'Companies'}</button>
-    </div>
+    </div> : <p className="map-sidebar-title">{lang === 'bg' ? `Имоти в ${CITY.bg}` : `Properties in ${CITY.en}`}</p>}
     {!isMobile && <button type="button" className="map-sidebar-collapse" onClick={() => setSidebarCollapsed(true)} title={lang === 'bg' ? 'Скрий панела за по-голяма карта' : 'Hide the panel for a larger map'} aria-label={lang === 'bg' ? 'Скрий страничния панел' : 'Hide the side panel'} aria-controls="map-sidebar"><PanelLeftClose size={19} aria-hidden="true" /></button>}
     </div>
     <div hidden={mapDataset !== 'companies'}><CompanyMapPanel panelRef={companyPanel} draft={businessMapDraft} onDraftChange={setBusinessMapDraft} query={businessMapQuery} level={businessMapLevel} onLevelChange={changeBusinessMapLevel} onApply={applyBusinessMapQuery} onShowAll={() => applyBusinessMapQuery('', 'all')} data={businessViewport.data} loading={businessViewport.isLoading} error={businessViewport.apiError} onRetry={businessViewport.refetch} /></div>
@@ -523,7 +532,7 @@ export default function Home() {
       {addressVisited && <AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={20} className="animate-spin" />{lang === 'bg' ? 'Зареждане на търсенето по адрес…' : 'Loading address search…'}</div>}><AddressSearch onSelectLocation={handleAddressSelect} selectedLocation={addressLocation} onClearLocation={clearAddress}
         externalRequest={addressRequest} isRequestCurrent={addressRequestCurrent} onRequestHandled={addressRequestHandled} onLookupStart={addressLookupStarted} onProviderChange={setAddressProvider} /></AsyncPanel>}
     </div>
-    <div ref={filterPanel}><RegisterFilters value={filters} onChange={handleFilterChange} counts={meta?.counts} options={meta?.filter_options} /></div>
+    <div ref={filterPanel}><RegisterFilters value={filters} onChange={handleFilterChange} counts={meta?.counts} options={meta?.filter_options} onOpenPermitList={openPermitList} /></div>
     <DatasetSummary meta={meta} />
     </div>
     <nav className="sidebar-footer" aria-label={lang === 'bg' ? 'Информация за сайта' : 'Site information'}><a href="/about.html">{lang === 'bg' ? 'За данните' : 'About the data'}</a><a href="/privacy.html">{lang === 'bg' ? 'Поверителност' : 'Privacy'}</a></nav>
@@ -533,7 +542,7 @@ export default function Home() {
     <div className="map-app">
       <AppHeader activeWorkspace={workspace} onWorkspaceChange={changeWorkspace} alertCount={marketAlertCount} />
       {marketVisited && <div className="offers-workspace-host" hidden={workspace !== 'offers'}><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={24} className="animate-spin" />{lang === 'bg' ? 'Зареждане на обявите…' : 'Loading offers…'}</div>}><MarketDashboard active={workspace === 'offers'} onBackToMap={() => changeWorkspace('map')} onAlertCountChange={setMarketAlertCount} /></AsyncPanel></div>}
-      {developmentVisited && <div className="development-workspace-host" hidden={workspace !== 'activity'}><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={24} className="animate-spin" />{lang === 'bg' ? 'Зареждане на строителната активност…' : 'Loading construction activity…'}</div>}><DevelopmentDashboard onOpenPlot={openDevelopmentPlot} onOpenMap={openDevelopmentMap} onOpenOffers={() => changeWorkspace('offers')} /></AsyncPanel></div>}
+      {developmentVisited && <div className="development-workspace-host" hidden={workspace !== 'activity'}><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={24} className="animate-spin" />{lang === 'bg' ? 'Зареждане на строителната активност…' : 'Loading construction activity…'}</div>}><DevelopmentDashboard periodRequest={permitListRequest} onOpenPlot={openDevelopmentPlot} onOpenMap={openDevelopmentMap} onOpenOffers={() => changeWorkspace('offers')} /></AsyncPanel></div>}
       {workspace === 'map' && returnToDevelopment && <div className="development-return-bar"><button type="button" onClick={backToDevelopment}><ArrowLeft size={16} />{lang === 'bg' ? 'Обратно към строителната активност' : 'Back to construction activity'}</button><span>{lang === 'bg' ? 'Избраният период и списъкът са запазени.' : 'Your selected period and list are preserved.'}</span></div>}
       {mapVisited && <main hidden={workspace !== 'map'} className={`map-workspace ${selected ? 'has-selected' : ''}`}>
         {!isMobile && <aside id="map-sidebar" ref={sidebarScroll} className="workspace-sidebar" hidden={sidebarCollapsed} aria-label={t('search.title')}>{sidebar}</aside>}

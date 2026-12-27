@@ -1,8 +1,10 @@
+import { withCity } from '@/lib/city';
+
 const API_URL = import.meta.env.VITE_API_URL || './api.php';
 
 export const developmentApi = {
   async activity(params = {}, signal) {
-    const url = new URL(API_URL, window.location.href);
+    const url = withCity(new URL(API_URL, window.location.href));
     url.searchParams.set('action', 'development');
     const savedIds = params.saved_ids;
     Object.entries(params).forEach(([key, value]) => {

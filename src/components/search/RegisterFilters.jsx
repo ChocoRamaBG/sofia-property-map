@@ -4,14 +4,17 @@ import { useI18n } from '@/lib/i18n';
 import { REGISTER_FILTERS, REGISTER_COLORS, displayCount, displayDate } from '@/lib/registerUi';
 import { activeFilterCount, invalidFilterArea } from '@/lib/propertyFilters';
 import DocumentTypeIcon from '@/components/DocumentTypeIcon';
+import RecentPermits from './RecentPermits';
+import { CITY } from '@/lib/city';
 import DocumentPeriods from './DocumentPeriods';
 import './RegisterFilters.css';
 
 const EMPTY_FILTERS = { searchTerms: [], searchMatch: 'all', recordTypes: [], match: 'any', district: '', descriptionTag: '', dateFrom: '', dateTo: '', hasAddress: false, areaMin: '', areaMax: '', cadastreDistricts: [], cadastrePurposes: [], cadastreUses: [], cadastrePropertyTypes: [] };
 const DOCUMENT_ORDER = ['building_permits', 'projecting_visas', 'exploitation_certificates'];
-const DOCUMENT_TYPES = REGISTER_FILTERS.filter((code) => code !== 'all' && code !== 'no_records').sort((a, b) => DOCUMENT_ORDER.indexOf(a) - DOCUMENT_ORDER.indexOf(b));
+const DOCUMENT_TYPES = REGISTER_FILTERS.filter((code) => CITY.registers.includes(code)).sort((a, b) => DOCUMENT_ORDER.indexOf(a) - DOCUMENT_ORDER.indexOf(b));
 const CADASTRAL_FACETS = [
-  { field: 'cadastreDistricts', options: 'districts', label: 'filter.cadastreDistrict' },
+  // A city without cadastral districts has one source, so the choice would do nothing.
+  ...(CITY.key === 'sofia' ? [{ field: 'cadastreDistricts', options: 'districts', label: 'filter.cadastreDistrict' }] : []),
   { field: 'cadastrePurposes', options: 'purposes', label: 'filter.cadastrePurpose' },
   { field: 'cadastreUses', options: 'uses', label: 'filter.cadastreUse' },
   { field: 'cadastrePropertyTypes', options: 'property_types', label: 'filter.cadastrePropertyType' },
@@ -59,7 +62,7 @@ function CadastralFacetSelect({ id, label, selected, options, available, onChang
   </details>;
 }
 
-export default function RegisterFilters({ value, onChange, counts, options }) {
+export default function RegisterFilters({ value, onChange, counts, options, onOpenPermitList }) {
   const { t, lang, pick } = useI18n();
   const id = useId();
   const filters = { ...EMPTY_FILTERS, ...value, ...Object.fromEntries(CADASTRAL_FACETS.map(({ field }) => [field, Array.isArray(value?.[field]) ? value[field] : []])), recordTypes: Array.isArray(value?.recordTypes) ? value.recordTypes : [], documentDates: Object.fromEntries(DOCUMENT_TYPES.map((type) => [type, { from: '', to: '', ...value?.documentDates?.[type] }])) };
@@ -107,7 +110,7 @@ export default function RegisterFilters({ value, onChange, counts, options }) {
       <input type="checkbox" checked={filters.recordTypes.includes(code)} onChange={() => toggleType(code)} />
       <span className="filter-check" aria-hidden="true">{filters.recordTypes.includes(code) && <Check size={13} />}</span>
       <span className="filter-symbol" style={{ color: REGISTER_COLORS[code] || '#173b42' }} aria-hidden="true"><DocumentTypeIcon type={code} size={18} /></span>
-      <span className="filter-label">{t('filter.' + code)}{code === 'exploitation_certificates' && <small>{t('filter.certificateHint')}</small>}</span>
+      <span className="filter-label">{t('filter.' + code)}{code === 'exploitation_certificates' && <small>{t('filter.certificateHint')}{CITY.key === 'burgas' && pick(' · само IV и V категория', ' · categories IV and V only')}</small>}</span>
       {sourceCount(code) !== null && sourceCount(code) !== undefined && <span className="filter-count" title={t('filter.countHint')}>{displayCount(sourceCount(code), lang)}</span>}
     </label>
   );
@@ -128,6 +131,8 @@ export default function RegisterFilters({ value, onChange, counts, options }) {
   ];
 
   return (
+    <>
+    <RecentPermits filters={filters} options={options} disabled={!advancedAvailable || !scopedDatesAvailable} onChange={update} onOpenList={onOpenPermitList} />
     <section className="register-filters filter-workbench" aria-labelledby={id + '-heading'}>
       <div className="filter-heading-row">
         <div className="section-heading"><SlidersHorizontal size={16} /><h2 id={id + '-heading'}>{t('filter.title')}</h2>{activeCount > 0 && <span className="filter-active-count" aria-label={t('filter.activeCount', { n: activeCount })}>{activeCount}</span>}</div>
@@ -174,7 +179,7 @@ export default function RegisterFilters({ value, onChange, counts, options }) {
         </div>
       </details>
       <details className="filter-disclosure filter-cadastre-disclosure" ref={cadastreDisclosure}>
-        <summary className="filter-disclosure-heading"><span><strong>{pick('Кадастрални характеристики', 'Cadastral attributes')}</strong><small>{cadastralCount ? pick('Активни полета: ', 'Active fields: ') + cadastralCount : pick('Район, предназначение, ползване и категория', 'District, purpose, use and category')}</small></span>{cadastralCount > 0 && <span className="filter-active-count">{cadastralCount}</span>}<ChevronDown size={17} aria-hidden="true" /></summary>
+        <summary className="filter-disclosure-heading"><span><strong>{pick('Кадастрални характеристики', 'Cadastral attributes')}</strong><small>{cadastralCount ? pick('Активни полета: ', 'Active fields: ') + cadastralCount : CITY.key === 'sofia' ? pick('Район, предназначение, ползване и категория', 'District, purpose, use and category') : pick('Предназначение, ползване и категория', 'Purpose, use and category')}</small></span>{cadastralCount > 0 && <span className="filter-active-count">{cadastralCount}</span>}<ChevronDown size={17} aria-hidden="true" /></summary>
         <section className="cadastre-filters" aria-label={t('filter.cadastreTitle')}>
         {!cadastralAvailable && <p className="filter-selection-help">{options ? t('filter.cadastreUnavailable') : t('filter.cadastreLoading')}</p>}
         <div className="cadastre-filter-controls">{CADASTRAL_FACETS.map((facet) => <CadastralFacetSelect key={facet.field} id={id + '-' + facet.field} label={t(facet.label)} selected={filters[facet.field]} options={Array.isArray(cadastralOptions?.[facet.options]) ? cadastralOptions[facet.options] : []} available={cadastralAvailable} onChange={(selected) => update({ [facet.field]: selected })} t={t} lang={lang} />)}</div>
@@ -198,6 +203,6 @@ export default function RegisterFilters({ value, onChange, counts, options }) {
       </details>
       <details className="filter-help-details filter-method-help"><summary>{pick('Как да четем резултатите?', 'How should results be interpreted?')}<ChevronDown size={14} aria-hidden="true" /></summary><div><p>{t('filter.note')}</p><p>{t('filter.noRecordsHelp')}</p></div></details>
     </section>
+    </>
   );
 }
-

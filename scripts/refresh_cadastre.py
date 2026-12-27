@@ -27,6 +27,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, HTTPSHand
 from uuid import uuid4
 from zipfile import ZipFile
 
+from city_profiles import CATALOGUE_PATH, CITY
+
 CATALOGUE_URL = "https://kais.cadastre.bg/bg/OpenData"
 LEGACY_REFERENCE_FORMAT = "area-source-shard-tsv-v1"
 REFERENCE_FORMAT = "area-source-shard-facets-tsv-v2"
@@ -42,7 +44,7 @@ MAX_ZIP_BYTES = 64 * 1024 * 1024
 MAX_DBF_BYTES = 512 * 1024 * 1024
 MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
 MAX_AREA = Decimal("1000000000")
-CADASTRAL_ID = re.compile(r"68134\.[0-9]{1,6}\.[0-9]{1,6}")
+CADASTRAL_ID = CITY.cadastral_id
 HEX32 = re.compile(r"[a-f0-9]{32}")
 HEX64 = re.compile(r"[a-f0-9]{64}")
 SHARD_NAME = re.compile(r"parcels-[0-9]{3}\.json")
@@ -54,7 +56,7 @@ EXPECTED_DBF_FIELDS = {
     "strename", "strnum", "usecode", "usetype", "validate",
 }
 DETAIL_FIELDS = {
-    "address": "immaddr", "district_name": "regname",
+    "address": "immaddr", "district_name": CITY.district_field,
     "purpose_code": "purpcode", "purpose": "purptype",
     "use_code": "usecode", "use": "usetype",
     "property_type_code": "propcode", "property_type": "proptype",
@@ -123,12 +125,12 @@ def official_download_url(value: str) -> str:
 
 def load_catalogue(path: Path) -> tuple[dict, str]:
     catalogue = read_json(path)
-    if not isinstance(catalogue, dict) or type(catalogue.get("version")) is not int or catalogue["version"] != 1 or catalogue.get("catalogue_url") != CATALOGUE_URL or not isinstance(catalogue.get("sources"), list) or len(catalogue["sources"]) != 24:
-        raise ValueError("A complete official catalogue of 24 Sofia district exports is required")
+    if not isinstance(catalogue, dict) or type(catalogue.get("version")) is not int or catalogue["version"] != 1 or catalogue.get("catalogue_url") != CATALOGUE_URL or not isinstance(catalogue.get("sources"), list) or len(catalogue["sources"]) != CITY.source_count:
+        raise ValueError("A complete official catalogue of every export for the selected city is required")
     seen_urls, seen_labels = set(), set()
     for source in catalogue["sources"]:
-        if not isinstance(source, dict) or not isinstance(source.get("label_bg"), str) or not source["label_bg"].startswith("гр. София (68134) - район ") or len(source["label_bg"]) > 200:
-            raise ValueError("Invalid official Sofia district label")
+        if not isinstance(source, dict) or not CITY.label_valid(source.get("label_bg")):
+            raise ValueError("Invalid official city or district label")
         url = official_download_url(source.get("download_path"))
         if url in seen_urls or source["label_bg"] in seen_labels:
             raise ValueError("Repeated official district download link")
@@ -258,7 +260,7 @@ def archive_records(path: Path, expected_district: str):
                 area = Decimal(area_text)
                 if not area.is_finite() or not 0 < area <= MAX_AREA:
                     raise ValueError("Published AREA is outside the supported positive square-metre bounds")
-                if values["regname"].casefold() != expected_district.casefold():
+                if values[CITY.district_field].casefold() != expected_district.casefold():
                     raise ValueError("DBF district differs from its published catalogue link")
                 record = {"cadastral_id": cadastral_id, "area_m2": float(area)}
                 for public_name, dbf_name in DETAIL_FIELDS.items():
@@ -292,10 +294,7 @@ def facet_key(group: str, identity: tuple[str | None, str]) -> str:
 
 
 def source_district_label(source: dict) -> str:
-    prefix = "гр. София (68134) - "
-    if not source["label_bg"].startswith(prefix + "район "):
-        raise ValueError("Official district caption lacks its Sofia district label")
-    return source["label_bg"][len(prefix):]
+    return CITY.district_label(source["label_bg"])
 
 
 def build_facets(records, sources: list[dict]) -> tuple[dict, dict]:
@@ -332,7 +331,7 @@ def check_facets(manifest: dict) -> None:
     if not isinstance(facets, dict) or set(facets) != {"districts", *FACET_FIELDS}:
         raise ValueError("Cadastral v2 manifest lacks its four facet dictionaries")
     districts = facets["districts"]
-    if not isinstance(districts, list) or len(districts) != 24:
+    if not isinstance(districts, list) or len(districts) != CITY.source_count:
         raise ValueError("Cadastral district facets must preserve all 24 source positions")
     for position, row in enumerate(districts):
         source = manifest["sources"][position]
@@ -358,7 +357,7 @@ def check_manifest(value: dict) -> dict:
     if not isinstance(value, dict) or type(value.get("version")) is not int or value["version"] not in (1, 2) or not isinstance(value.get("snapshot_id"), str) or HEX32.fullmatch(value["snapshot_id"]) is None or not timestamp_valid(value.get("generated_at")) or value.get("reference_format") != (REFERENCE_FORMAT if value["version"] == 2 else LEGACY_REFERENCE_FORMAT) or value.get("area_unit") != "m2" or value.get("area_method") != AREA_METHOD:
         raise ValueError("Invalid cadastral snapshot identity or area method")
     completion = value.get("completion")
-    if not isinstance(completion, dict) or completion.get("status") != "complete" or completion.get("district_count") != 24 or not isinstance(completion.get("catalogue_sha256"), str) or HEX64.fullmatch(completion["catalogue_sha256"]) is None:
+    if not isinstance(completion, dict) or completion.get("status") != "complete" or completion.get("district_count") != CITY.source_count or not isinstance(completion.get("catalogue_sha256"), str) or HEX64.fullmatch(completion["catalogue_sha256"]) is None:
         raise ValueError("Cadastral snapshot lacks all 24 completed district exports")
     if not integer(value.get("parcel_count"), 1, MAX_PARCELS):
         raise ValueError("Invalid cadastral parcel count")
@@ -369,11 +368,11 @@ def check_manifest(value: dict) -> dict:
     if value["area_min_m2"] > value["area_max_m2"]:
         raise ValueError("Reversed cadastral area range")
     sources = value.get("sources")
-    if not isinstance(sources, list) or len(sources) != 24:
+    if not isinstance(sources, list) or len(sources) != CITY.source_count:
         raise ValueError("Invalid cadastral source list")
     seen = set()
     for position, source in enumerate(sources):
-        if not isinstance(source, dict) or source.get("code") != f"sofia-district-{position:02d}" or not isinstance(source.get("label_bg"), str) or not 1 <= len(source["label_bg"]) <= 200 or source.get("catalogue_url") != CATALOGUE_URL or not timestamp_valid(source.get("captured_at")) or (source.get("published_at") is not None and not timestamp_valid(source["published_at"])) or not isinstance(source.get("zip_sha256"), str) or HEX64.fullmatch(source["zip_sha256"]) is None or not integer(source.get("zip_bytes"), 1, MAX_ZIP_BYTES) or not integer(source.get("record_count"), 0, MAX_PARCELS) or not integer(source.get("usable_parcel_count"), 0, source["record_count"]):
+        if not isinstance(source, dict) or source.get("code") != CITY.source_key(position) or not isinstance(source.get("label_bg"), str) or not 1 <= len(source["label_bg"]) <= 200 or source.get("catalogue_url") != CATALOGUE_URL or not timestamp_valid(source.get("captured_at")) or (source.get("published_at") is not None and not timestamp_valid(source["published_at"])) or not isinstance(source.get("zip_sha256"), str) or HEX64.fullmatch(source["zip_sha256"]) is None or not integer(source.get("zip_bytes"), 1, MAX_ZIP_BYTES) or not integer(source.get("record_count"), 0, MAX_PARCELS) or not integer(source.get("usable_parcel_count"), 0, source["record_count"]):
             raise ValueError("Invalid cadastral source provenance")
         listing_date = source.get("catalogue_published_at")
         if listing_date is not None and (not isinstance(listing_date, str) or len(listing_date) > 80):
@@ -434,7 +433,7 @@ def validate_publish_tree(root: Path) -> dict:
             if len(cells) != (7 if v2 else 4) or CADASTRAL_ID.fullmatch(cells[0]) is None or cells[0] <= previous or AREA_DECIMAL.fullmatch(cells[1]) is None or not cells[2].isdigit() or not cells[3].isdigit():
                 raise ValueError("Cadastral TSV is not sorted, unique and correctly typed")
             area, source, shard = Decimal(cells[1]), int(cells[2]), int(cells[3])
-            if not 0 < area <= MAX_AREA or not 0 <= source < 24 or not 0 <= shard < len(manifest["records"]):
+            if not 0 < area <= MAX_AREA or not 0 <= source < CITY.source_count or not 0 <= shard < len(manifest["records"]):
                 raise ValueError("Cadastral TSV area or file reference is invalid")
             facet_indices = ()
             if v2:
@@ -462,7 +461,7 @@ def validate_publish_tree(root: Path) -> dict:
             raise ValueError("Cadastral detail shard count differs from its descriptor")
         for cadastral_id, row in rows.items():
             ref = refs.get(cadastral_id)
-            if ref is None or cadastral_id in seen or ref[2] != position or not isinstance(row, dict) or row.get("cadastral_id") != cadastral_id or not integer(row.get("source_index"), 0, 23) or row["source_index"] != ref[1] or isinstance(row.get("area_m2"), bool) or not isinstance(row.get("area_m2"), (int, float)) or float(ref[0]) != row["area_m2"] or set(row) != {"cadastral_id", "area_m2", "source_index", *DETAIL_FIELDS}:
+            if ref is None or cadastral_id in seen or ref[2] != position or not isinstance(row, dict) or row.get("cadastral_id") != cadastral_id or not integer(row.get("source_index"), 0, CITY.source_count - 1) or row["source_index"] != ref[1] or isinstance(row.get("area_m2"), bool) or not isinstance(row.get("area_m2"), (int, float)) or float(ref[0]) != row["area_m2"] or set(row) != {"cadastral_id", "area_m2", "source_index", *DETAIL_FIELDS}:
                 raise ValueError("Cadastral detail row disagrees with its exact index reference")
             if any(row[field] is not None and (not isinstance(row[field], str) or len(row[field]) > 2000) for field in DETAIL_FIELDS):
                 raise ValueError("Cadastral attribute exceeds its stated text bounds")
@@ -489,7 +488,7 @@ def validate_publish_tree(root: Path) -> dict:
                 raise ValueError("Quarantined cadastral ID lacks distinct bounded variants")
             distinct = set()
             for row in variants:
-                if not isinstance(row, dict) or row.get("cadastral_id") != cadastral_id or not integer(row.get("source_index"), 0, 23) or isinstance(row.get("area_m2"), bool) or not isinstance(row.get("area_m2"), (int, float)) or not math.isfinite(row["area_m2"]) or not 0 < row["area_m2"] <= float(MAX_AREA) or set(row) != {"cadastral_id", "area_m2", "source_index", *DETAIL_FIELDS} or any(row[field] is not None and (not isinstance(row[field], str) or len(row[field]) > 2000) for field in DETAIL_FIELDS):
+                if not isinstance(row, dict) or row.get("cadastral_id") != cadastral_id or not integer(row.get("source_index"), 0, CITY.source_count - 1) or isinstance(row.get("area_m2"), bool) or not isinstance(row.get("area_m2"), (int, float)) or not math.isfinite(row["area_m2"]) or not 0 < row["area_m2"] <= float(MAX_AREA) or set(row) != {"cadastral_id", "area_m2", "source_index", *DETAIL_FIELDS} or any(row[field] is not None and (not isinstance(row[field], str) or len(row[field]) > 2000) for field in DETAIL_FIELDS):
                     raise ValueError("Malformed original cadastral conflict variant")
                 variant_counts[row["source_index"]] += 1
                 distinct.add(json_bytes(row))
@@ -508,12 +507,12 @@ def create_snapshot(catalogue_path: Path, archives: Path, output: Path, reuse: b
     downloaded = 0
     for position, source in enumerate(catalogue["sources"]):
         url = official_download_url(source["download_path"])
-        path = archives / f"sofia-district-{position:02d}.zip"
+        path = archives / f"{CITY.source_key(position)}.zip"
         evidence = download_archive(url, path, reuse)
         downloaded += evidence["zip_bytes"]
         if downloaded > MAX_DOWNLOAD_BYTES:
             raise ValueError("Complete capture exceeds its 512 MiB download limit")
-        district = source["label_bg"].split(" - ", 1)[1]
+        district = source_district_label(source)
         count = 0
         for cadastral_id, area_text, record in archive_records(path, district):
             record["source_index"] = position
@@ -532,16 +531,16 @@ def create_snapshot(catalogue_path: Path, archives: Path, output: Path, reuse: b
             if len(rows) >= MAX_PARCELS:
                 raise ValueError("Capture exceeds 500,000 cadastral parcels")
             rows[cadastral_id] = (area_text, record)
-        sources.append({"code": f"sofia-district-{position:02d}", "label_bg": source["label_bg"], "catalogue_url": CATALOGUE_URL, "catalogue_published_at": source.get("published_at"), "record_count": count, **{key: evidence[key] for key in ("source_url", "zip_bytes", "zip_sha256", "captured_at", "published_at")}})
-        print(f"Captured district {position + 1}/24: {count:,} stated parcel areas", flush=True)
-        if position < 23:
+        sources.append({"code": CITY.source_key(position), "label_bg": source["label_bg"], "catalogue_url": CATALOGUE_URL, "catalogue_published_at": source.get("published_at"), "record_count": count, **{key: evidence[key] for key in ("source_url", "zip_bytes", "zip_sha256", "captured_at", "published_at")}})
+        print(f"Captured official export {position + 1}/{CITY.source_count}: {count:,} stated parcel areas", flush=True)
+        if position < CITY.source_count - 1:
             time.sleep(delay)
     usable_counts = Counter(record["source_index"] for _, record in rows.values())
     for position, source in enumerate(sources):
         source["usable_parcel_count"] = usable_counts[position]
     if len(rows) < 1000:
-        raise ValueError("Complete Sofia capture has an unexpectedly small parcel count")
-    completion = {"status": "complete", "district_count": 24, "catalogue_sha256": catalogue_sha}
+        raise ValueError("Complete city capture has an unexpectedly small parcel count")
+    completion = {"status": "complete", "district_count": CITY.source_count, "catalogue_sha256": catalogue_sha}
     return write_snapshot(rows, conflicts, sources, completion, output)
 
 
@@ -636,7 +635,7 @@ def upgrade_existing(existing: Path, output: Path) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--catalogue", type=Path, default=Path(__file__).with_name("cadastre-sofia-sources.json"))
+    parser.add_argument("--catalogue", type=Path, default=CATALOGUE_PATH)
     parser.add_argument("--archives", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--upgrade-existing", type=Path, help="Upgrade a fully validated private snapshot without downloading or changing its source capture evidence")

@@ -21,7 +21,8 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 from zipfile import ZipFile
 
-from refresh_cadastre import archive_records, load_catalogue, official_download_url, timestamp_valid
+from city_profiles import CITY
+from refresh_cadastre import archive_records, load_catalogue, official_download_url, source_district_label, timestamp_valid
 
 REFERENCE_FORMAT = 'boundary-bbox-geojson-v1'
 POINT_METHOD = 'strict_native_and_published_interior_v1'
@@ -35,8 +36,8 @@ MAX_VERTICES = 10000000
 MAX_FEATURE_VERTICES = 200000
 MAX_FEATURE_BYTES = MAX_SHARD_BYTES - 100
 SOURCE_URL = 'https://kais.cadastre.bg/bg/OpenData'
-SOURCE_NAME = 'АГКК — КАИС, Отворени данни: поземлени имоти в гр. София'
-CADASTRAL_ID = re.compile(r'68134\.[0-9]{1,6}\.[0-9]{1,6}')
+SOURCE_NAME = 'АГКК — КАИС, Отворени данни: поземлени имоти в ' + CITY.label_bg
+CADASTRAL_ID = CITY.cadastral_id
 SHARD_NAME = re.compile(r'boundaries-[0-9]{4}\.json')
 HEX64 = re.compile(r'[a-f0-9]{64}')
 
@@ -84,7 +85,7 @@ def finite(value) -> bool:
 
 
 def valid_bounds(value) -> bool:
-    return isinstance(value, list) and len(value) == 4 and all(finite(v) for v in value) and 22 <= value[0] <= value[2] <= 25 and 41 <= value[1] <= value[3] <= 44
+    return isinstance(value, list) and len(value) == 4 and all(finite(v) for v in value) and CITY.bounds[0] <= value[0] <= value[2] <= CITY.bounds[2] and CITY.bounds[1] <= value[1] <= value[3] <= CITY.bounds[3]
 
 
 def descriptor(value, name: str, limit: int, rows: str = 'rows') -> None:
@@ -117,10 +118,10 @@ def check_manifest(value: dict) -> dict:
             raise ValueError('Official parcel catalogue totals do not reconcile')
         catalogue_bytes = value['catalogue']['bytes']
     sources = value.get('sources')
-    if not isinstance(sources, list) or len(sources) != 24:
-        raise ValueError('All 24 official district exports are required')
+    if not isinstance(sources, list) or len(sources) != CITY.source_count:
+        raise ValueError('Every official export for the selected city is required')
     for position, source in enumerate(sources):
-        if not isinstance(source, dict) or source.get('key') != f'sofia-district-{position:02}' or not isinstance(source.get('label_bg'), str) or not source['label_bg'].startswith('гр. София (68134) - район ') or len(source['label_bg']) > 200 or not timestamp_valid(source.get('captured_at')) or not integer(source.get('record_count'), 0, MAX_PARCELS):
+        if not isinstance(source, dict) or source.get('key') != CITY.source_key(position) or not CITY.label_valid(source.get('label_bg')) or not timestamp_valid(source.get('captured_at')) or not integer(source.get('record_count'), 0, MAX_PARCELS):
             raise ValueError('Invalid official boundary source')
         official_download_url(source.get('source_url'))
         if any(not isinstance(source.get(field), str) or HEX64.fullmatch(source[field]) is None for field in ('archive_sha256', 'projection_sha256')):
@@ -139,7 +140,7 @@ def check_manifest(value: dict) -> dict:
     if sum(s['bytes'] for s in shards) + value['index']['bytes'] + value['ambiguous_index']['bytes'] + catalogue_bytes > MAX_DATASET_BYTES:
         raise ValueError('Boundary snapshot exceeds its total byte limit')
     completion = value.get('completion')
-    if not isinstance(completion, dict) or completion.get('status') != 'complete' or completion.get('source_count') != 24 or completion.get('record_count') != value['record_count']:
+    if not isinstance(completion, dict) or completion.get('status') != 'complete' or completion.get('source_count') != CITY.source_count or completion.get('record_count') != value['record_count']:
         raise ValueError('Boundary capture is incomplete')
     return value
 
@@ -174,14 +175,14 @@ def catalogue_rows(root: Path, manifest: dict):
     previous, rows, mapped = '', 0, 0
     for line in verified_lines(root, manifest['catalogue']):
         fields = line.split('\t')
-        if len(fields) != 5 or CADASTRAL_ID.fullmatch(fields[0]) is None or fields[0] <= previous or not re.fullmatch(r'(?:[0-9]|1[0-9]|2[0-3])', fields[3]) or fields[4] not in ('mapped', 'unavailable'):
+        if len(fields) != 5 or CADASTRAL_ID.fullmatch(fields[0]) is None or fields[0] <= previous or not re.fullmatch(r'(?:[0-9]|1[0-9]|2[0-3])', fields[3]) or int(fields[3]) >= CITY.source_count or fields[4] not in ('mapped', 'unavailable'):
             raise ValueError('Official parcel catalogue row is invalid or not unique and sorted')
         if fields[4] == 'mapped':
             if not all(re.fullmatch(r'[0-9]{2}\.[0-9]{7}', x) for x in fields[1:3]):
                 raise ValueError('Official parcel point precision is invalid')
             lat, lng = map(float, fields[1:3])
             if not valid_bounds([lng, lat, lng, lat]):
-                raise ValueError('Official parcel point is outside supported Sofia bounds')
+                raise ValueError('Official parcel point is outside the supported city bounds')
             mapped += 1
         else:
             if fields[1] or fields[2]:
@@ -264,8 +265,8 @@ def geometry_vertices(geometry: dict) -> tuple[int, list[float]]:
             if not isinstance(ring, list) or len(ring) < 4 or ring[0] != ring[-1]:
                 raise ValueError('Boundary rings must be closed')
             for point in ring:
-                if not isinstance(point, list) or len(point) != 2 or not all(finite(v) for v in point) or not 22 <= point[0] <= 25 or not 41 <= point[1] <= 44:
-                    raise ValueError('Boundary coordinates are outside Sofia')
+                if not isinstance(point, list) or len(point) != 2 or not all(finite(v) for v in point) or not CITY.bounds[0] <= point[0] <= CITY.bounds[2] or not CITY.bounds[1] <= point[1] <= CITY.bounds[3]:
+                    raise ValueError('Boundary coordinates are outside the selected city')
                 count += 1
                 bounds = [min(bounds[0], point[0]), min(bounds[1], point[1]), max(bounds[2], point[0]), max(bounds[3], point[1])]
     if not 4 <= count <= MAX_FEATURE_VERTICES:
@@ -328,7 +329,7 @@ def validate_publish_tree(root: Path) -> dict:
             if catalogue is not None:
                 from shapely.geometry import Point, shape
                 lat, lng, source, status = catalogue[key]
-                if props['source_key'] != f'sofia-district-{source:02}':
+                if props['source_key'] != CITY.source_key(source):
                     raise ValueError('The official parcel point and geometry source disagree')
                 if status == 'mapped' and not shape(feature['geometry']).contains(Point(lng, lat)):
                     raise ValueError('Published official point is not strictly inside its complete polygon')
@@ -393,13 +394,13 @@ def build(catalogue_path: Path, archives: Path, output: Path) -> dict:
     invalid_reasons = {}
     try:
         for position, source in enumerate(catalogue['sources']):
-            source_key = f'sofia-district-{position:02}'
+            source_key = CITY.source_key(position)
             path = archives / f'{source_key}.zip'
             evidence = read_json(path.with_suffix('.download.json'))
             url = official_download_url(source['download_path'])
             if evidence.get('version') != 1 or evidence.get('source_url') != url or not timestamp_valid(evidence.get('captured_at')) or evidence.get('zip_bytes') != path.stat().st_size or evidence.get('zip_sha256') != file_digest(path):
                 raise ValueError('Official boundary archive does not match its verified capture')
-            district = source['label_bg'].split(' - ', 1)[1]
+            district = source_district_label(source)
             row_count = 0
             with ZipFile(path) as archive:
                 entries = archive.infolist()
@@ -562,7 +563,7 @@ def finish_snapshot(connection, output, sources, record_count, duplicates, inval
     write_new(output / 'ambiguous.tsv', ambiguous_payload)
     catalogue_lines, mapped_points = [], 0
     for key, lat, lng, source, is_unusable in connection.execute('SELECT id,latitude,longitude,source_ordinal,unusable FROM observations ORDER BY id'):
-        if not integer(source, 0, 23) or CADASTRAL_ID.fullmatch(key) is None or ((lat is None) != (lng is None)) or (is_unusable and lat is not None):
+        if not integer(source, 0, CITY.source_count - 1) or CADASTRAL_ID.fullmatch(key) is None or ((lat is None) != (lng is None)) or (is_unusable and lat is not None):
             raise ValueError('The prepared official parcel catalogue is inconsistent')
         if lat is not None:
             if not valid_bounds([lng, lat, lng, lat]):

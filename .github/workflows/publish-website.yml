@@ -42,6 +42,8 @@ jobs:
           python-version: '3.12'
       - name: Compile PHP source syntax before publication
         run: |
+          php -l public/city.php
+          php -l public/geocode.php
           php -l public/development-data.php
           php -l public/boundary-data.php
           php -l public/parcel-catalogue.php

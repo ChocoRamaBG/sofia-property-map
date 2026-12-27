@@ -20,10 +20,10 @@ const ADDRESS_CACHE_TTL = 7 * 86400;
 const ADDRESS_MIN_INTERVAL = 1.1;
 const ADDRESS_SOURCE_MAX_BYTES = 256 * 1024;
 const ADDRESS_QUERY_VERSION = 'sofia-street-prefix-v2';
-const ADDRESS_SOUTH = 42.45;
-const ADDRESS_NORTH = 42.90;
-const ADDRESS_WEST = 23.05;
-const ADDRESS_EAST = 23.65;
+const ADDRESS_CITIES = [
+    'sofia' => ['south' => 42.45, 'north' => 42.90, 'west' => 23.05, 'east' => 23.65, 'name' => 'София', 'pattern' => '/(?:\bsofia\b|софия)/iu'],
+    'burgas' => ['south' => 42.38, 'north' => 42.72, 'west' => 27.25, 'east' => 27.65, 'name' => 'Бургас', 'pattern' => '/(?:\bburgas\b|бургас)/iu'],
+];
 
 function address_respond(array $body, int $status = 200, ?int $retryAfter = null): void {
     http_response_code($status);
@@ -108,7 +108,7 @@ function address_clean_string($value, int $maxBytes): ?string {
     return preg_replace('/[\x00-\x1F\x7F]/u', ' ', $value);
 }
 
-function address_provider_query(string $query): string {
+function address_provider_query(string $query, array $city): string {
     // Bulgarian street-type prefixes can prevent Nominatim from matching the
     // stored road name. Remove only a leading street-type token, preserving the
     // actual name, house number and city. Never broaden a missing house number
@@ -116,10 +116,10 @@ function address_provider_query(string $query): string {
     $query = preg_replace('/^(?:(?:ул|ul|бул|bul|пл|pl)\.\s*|(?:ул|улица|ul|ulitsa|бул|булевард|bul|boulevard|пл|площад|pl|square)(?:\s+|(?=["„“”«»])))/iu', '', $query);
     $query = preg_replace('/["„“”«»]/u', '', $query);
     $query = trim(preg_replace('/\s+/u', ' ', $query));
-    return preg_match('/(?:\bsofia\b|софия)/iu', $query) ? $query : $query . ', София, България';
+    return preg_match($city['pattern'], $query) ? $query : $query . ', ' . $city['name'] . ', България';
 }
 
-function address_results(array $rows): array {
+function address_results(array $rows, array $city): array {
     if (count($rows) > 5) throw new RuntimeException('Invalid provider response.');
     $results = [];
     foreach ($rows as $row) {
@@ -128,7 +128,7 @@ function address_results(array $rows): array {
         $lng = (float)$row['lon'];
         $label = address_clean_string($row['display_name'] ?? null, 1800);
         if ($label === null || !is_finite($lat) || !is_finite($lng)) throw new RuntimeException('Invalid provider response.');
-        if ($lat < ADDRESS_SOUTH || $lat > ADDRESS_NORTH || $lng < ADDRESS_WEST || $lng > ADDRESS_EAST) continue;
+        if ($lat < $city['south'] || $lat > $city['north'] || $lng < $city['west'] || $lng > $city['east']) continue;
         $type = $row['osm_type'] ?? null;
         $osmId = $row['osm_id'] ?? null;
         if (!in_array($type, ['node', 'way', 'relation'], true) || (!is_int($osmId) && !is_string($osmId)) || !preg_match('/^[1-9][0-9]{0,19}$/', (string)$osmId)) throw new RuntimeException('Invalid provider response.');
@@ -138,7 +138,7 @@ function address_results(array $rows): array {
         if (is_array($box) && count($box) === 4 && count(array_filter($box, 'is_numeric')) === 4) {
             [$south, $north, $west, $east] = array_map('floatval', array_values($box));
             if ($south <= $lat && $lat <= $north && $west <= $lng && $lng <= $east
-                && $south >= ADDRESS_SOUTH && $north <= ADDRESS_NORTH && $west >= ADDRESS_WEST && $east <= ADDRESS_EAST) {
+                && $south >= $city['south'] && $north <= $city['north'] && $west >= $city['west'] && $east <= $city['east']) {
                 $bounds = ['south' => $south, 'north' => $north, 'west' => $west, 'east' => $east];
             }
         }
@@ -172,15 +172,18 @@ try {
     catch (JsonException $error) { address_respond(['error' => 'invalid_query'], 400); }
     $query = is_array($input) ? ($input['q'] ?? null) : null;
     $language = is_array($input) ? ($input['lang'] ?? 'bg') : 'bg';
+    $cityKey = is_array($input) ? ($input['city'] ?? 'sofia') : 'sofia';
+    if (!is_string($cityKey) || !isset(ADDRESS_CITIES[$cityKey])) address_respond(['error' => 'invalid_query'], 400);
+    $city = ADDRESS_CITIES[$cityKey];
     if (!is_string($query) || !preg_match('//u', $query) || !in_array($language, ['bg', 'en'], true)
         || preg_match('/[\x00-\x1F\x7F]/u', $query)) address_respond(['error' => 'invalid_query'], 400);
     $query = preg_replace('/^\s+|\s+$/u', '', $query);
     $queryLength = preg_match_all('/./us', $query);
     if ($queryLength < 3 || $queryLength > 160) address_respond(['error' => 'invalid_query'], 400);
     $query = preg_replace('/\s+/u', ' ', $query);
-    $providerQuery = address_provider_query($query);
+    $providerQuery = address_provider_query($query, $city);
     $folded = function_exists('mb_strtolower') ? mb_strtolower($providerQuery, 'UTF-8') : strtolower($providerQuery);
-    $cacheKey = hash('sha256', ADDRESS_QUERY_VERSION . '\n' . $provider['endpoint'] . '\n' . $language . '\n' . $folded);
+    $cacheKey = hash('sha256', ADDRESS_QUERY_VERSION . '\n' . $provider['endpoint'] . '\n' . ($cityKey === 'sofia' ? '' : $cityKey . '\n') . $language . '\n' . $folded);
 
     $privatePath = realpath(__DIR__ . '/private');
     if ($privatePath === false || !is_file($privatePath . '/.htaccess')) throw new RuntimeException('Cache unavailable.');
@@ -233,7 +236,7 @@ try {
     $url = $provider['endpoint'] . '?' . http_build_query([
         'q' => $providerQuery, 'format' => 'jsonv2', 'addressdetails' => 1, 'limit' => 5,
         'countrycodes' => 'bg', 'layer' => 'address', 'bounded' => 1,
-        'viewbox' => ADDRESS_WEST . ',' . ADDRESS_NORTH . ',' . ADDRESS_EAST . ',' . ADDRESS_SOUTH,
+        'viewbox' => $city['west'] . ',' . $city['north'] . ',' . $city['east'] . ',' . $city['south'],
         'accept-language' => $language === 'en' ? 'en,bg' : 'bg,en',
     ], '', '&', PHP_QUERY_RFC3986);
     $responseBody = '';
@@ -268,7 +271,7 @@ try {
     if ($ok === false || $status !== 200) throw new RuntimeException('Provider unavailable.');
     $rows = json_decode($responseBody, true, 20, JSON_THROW_ON_ERROR);
     if (!is_array($rows) || array_keys($rows) !== ($rows === [] ? [] : range(0, count($rows) - 1))) throw new RuntimeException('Invalid provider response.');
-    $results = address_results($rows);
+    $results = address_results($rows, $city);
     $state['entries'][$cacheKey] = ['stored_at' => microtime(true), 'results' => $results];
     address_cache_write($cacheHandle, $state);
     address_respond(['results' => $results, 'provider' => address_provider_public($provider), 'cached' => false]);

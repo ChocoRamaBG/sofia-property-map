@@ -16,6 +16,7 @@ const CADASTRE_MAX_FACET_VALUES = 1000;
 const CADASTRE_AREA_METHOD = 'published_AREA_BGS2005_LCC';
 const CADASTRE_CATALOGUE_URL = 'https://kais.cadastre.bg/bg/OpenData';
 
+require_once __DIR__ . '/city.php';
 require_once __DIR__ . '/parcel-catalogue.php';
 
 function respond(array $body, int $status = 200): void {
@@ -146,7 +147,7 @@ function map_filter_params(): array {
     $areaMax = optional_area_param('area_max_m2');
     if ($areaMin !== null && $areaMax !== null && $areaMin > $areaMax) throw new InvalidArgumentException('Invalid parcel area range.');
     $cadastreFacets = [
-        'districts' => cadastre_selection_params('cadastre_districts', '/^sofia-district-(?:0[0-9]|1[0-9]|2[0-3])$/'),
+        'districts' => cadastre_selection_params('cadastre_districts', '/^' . city_profile()['source_prefix'] . '-[0-9]{2}$/'),
         'purposes' => cadastre_selection_params('cadastre_purposes', '/^purpose-[a-f0-9]{16}$/'),
         'uses' => cadastre_selection_params('cadastre_uses', '/^use-[a-f0-9]{16}$/'),
         'property_types' => cadastre_selection_params('cadastre_property_types', '/^property-[a-f0-9]{16}$/'),
@@ -280,16 +281,16 @@ function validate_registry_sources($rows): array {
             || !snapshot_string($source['snapshot_file'] ?? null, 255, true)) {
             throw new RuntimeException('Registry source metadata is invalid.');
         }
-        $legacyArchive = $source['code'] === 'exploitation_certificates_legacy'
+        $legacyArchive = city_is_default() && $source['code'] === 'exploitation_certificates_legacy'
             && in_array($source['source_url'], ['http://up.gis-sofia.bg/', 'https://up.gis-sofia.bg/'], true);
         if ($source['source_url'] !== null && !$legacyArchive && (!filter_var($source['source_url'], FILTER_VALIDATE_URL)
             || parse_url($source['source_url'], PHP_URL_SCHEME) !== 'https'
-            || parse_url($source['source_url'], PHP_URL_HOST) !== 'nag.sofia.bg')) {
+            || parse_url($source['source_url'], PHP_URL_HOST) !== city_profile()['register_host'])) {
             throw new RuntimeException('Registry source URL is invalid.');
         }
         $sources[$source['code']] = $source;
     }
-    foreach (['building_permits', 'exploitation_certificates', 'projecting_visas'] as $code) {
+    foreach (city_profile()['registers'] as $code) {
         if (!isset($sources[$code])) throw new RuntimeException('Registry snapshot is missing a register.');
     }
     return $sources;
@@ -302,7 +303,7 @@ function validate_registry_completion($completion): void {
     foreach ($completion['sources'] as $code) {
         if (!in_array($code, registry_source_codes(), true)) throw new RuntimeException('Registry completion source is invalid.');
     }
-    if (array_diff(['building_permits', 'exploitation_certificates', 'projecting_visas'], $completion['sources']) !== []
+    if (array_diff(city_profile()['registers'], $completion['sources']) !== []
         || (isset($completion['start_date']) && !snapshot_date_valid($completion['start_date']))
         || (isset($completion['finished_at']) && !snapshot_timestamp_valid($completion['finished_at']))) {
         throw new RuntimeException('Registry snapshot is incomplete.');
@@ -473,7 +474,7 @@ function load_registry_v2(string $activePath, ?array $filter = null): array {
     }
     validate_registry_completion($manifest['completion'] ?? null);
     validate_registry_file_descriptor($manifest['index'] ?? null, '/^index\.json$/', REGISTRY_MAX_INDEX_BYTES);
-    $root = __DIR__ . '/private/registry-snapshots';
+    $root = city_private_path('registry-snapshots');
     $directory = $root . '/' . $manifest['snapshot_id'];
     if (is_link($root) || is_link($directory) || !is_dir($directory)) throw new RuntimeException('Registry snapshot directory is unavailable.');
     $shards = [];
@@ -630,9 +631,10 @@ function load_registry_v2(string $activePath, ?array $filter = null): array {
 }
 
 function load_registry_snapshot(?array $filter = null): ?array {
-    $activePath = __DIR__ . '/private/registry-active.json';
+    $activePath = city_private_path('registry-active.json');
     if (file_exists($activePath) || is_link($activePath)) return load_registry_v2($activePath, $filter);
     if ($filter !== null && $filter['advanced']) throw new FilterUnavailableException('Advanced map filters are unavailable until the registry filter index has been published.');
+    if (!city_is_default()) return null;
     $path = __DIR__ . '/private/registry-data.json';
     if (!file_exists($path) && !is_link($path)) return null;
     $snapshot = bounded_registry_json($path, 10 * 1024 * 1024);
@@ -733,8 +735,8 @@ function validate_cadastre_facets(array $manifest): array {
     $lookups = [];
     foreach (['districts' => null, 'purposes' => 'purpose', 'uses' => 'use', 'property_types' => 'property'] as $dimension => $prefix) {
         $rows = $facets[$dimension] ?? null;
-        if (!snapshot_list($rows) || count($rows) > ($dimension === 'districts' ? 24 : CADASTRE_MAX_FACET_VALUES)
-            || ($dimension === 'districts' && count($rows) !== 24)) throw new RuntimeException('Cadastre facet dictionary size is invalid.');
+        if (!snapshot_list($rows) || count($rows) > ($dimension === 'districts' ? city_profile()['source_count'] : CADASTRE_MAX_FACET_VALUES)
+            || ($dimension === 'districts' && count($rows) !== city_profile()['source_count'])) throw new RuntimeException('Cadastre facet dictionary size is invalid.');
         $lookups[$dimension] = [];
         $previousKey = null;
         $total = 0;
@@ -747,10 +749,10 @@ function validate_cadastre_facets(array $manifest): array {
             }
             if ($dimension === 'districts') {
                 $source = $manifest['sources'][$position];
-                $captionPrefix = 'гр. София (68134) - ';
+                $sourceLabel = city_source_label($source['label_bg']);
                 if ($row['key'] !== $source['code'] || $row['code'] !== null || $row['count'] !== $source['usable_parcel_count']
-                    || strpos($source['label_bg'], $captionPrefix) !== 0
-                    || cadastre_fold_text($row['label_bg']) !== cadastre_fold_text(substr($source['label_bg'], strlen($captionPrefix)))) {
+                    || $sourceLabel === null
+                    || cadastre_fold_text($row['label_bg']) !== cadastre_fold_text($sourceLabel)) {
                     throw new RuntimeException('Cadastre district dictionary differs from its source.');
                 }
             } else {
@@ -781,7 +783,7 @@ function validate_cadastre_filter_selection(?array $cadastre, array $filter): vo
 }
 
 function load_cadastre_snapshot(): ?array {
-    $activePath = __DIR__ . '/private/cadastre-active.json';
+    $activePath = city_private_path('cadastre-active.json');
     if (!file_exists($activePath) && !is_link($activePath)) return null;
     $manifest = bounded_registry_json($activePath, 256 * 1024);
     $version = $manifest['version'] ?? null;
@@ -793,7 +795,7 @@ function load_cadastre_snapshot(): ?array {
         || !cadastre_area_valid($manifest['area_min_m2'] ?? null) || !cadastre_area_valid($manifest['area_max_m2'] ?? null)
         || $manifest['area_min_m2'] > $manifest['area_max_m2']) throw new RuntimeException('Cadastre manifest format is invalid.');
     $completion = $manifest['completion'] ?? null;
-    if (!is_array($completion) || ($completion['status'] ?? null) !== 'complete' || ($completion['district_count'] ?? null) !== 24
+    if (!is_array($completion) || ($completion['status'] ?? null) !== 'complete' || ($completion['district_count'] ?? null) !== city_profile()['source_count']
         || !is_string($completion['catalogue_sha256'] ?? null) || !preg_match('/^[a-f0-9]{64}$/', $completion['catalogue_sha256'])) {
         throw new RuntimeException('Cadastre snapshot is incomplete.');
     }
@@ -806,7 +808,7 @@ function load_cadastre_snapshot(): ?array {
     $ambiguousLookup = [];
     $previousAmbiguousId = null;
     foreach ($manifest['ambiguous_ids'] as $id) {
-        if (!is_string($id) || !preg_match('/^68134\.[0-9]{1,6}\.[0-9]{1,6}$/', $id)
+        if (!city_parcel_id_valid($id)
             || ($previousAmbiguousId !== null && strcmp($previousAmbiguousId, $id) >= 0)) throw new RuntimeException('Cadastre ambiguous identifier is invalid.');
         $ambiguousLookup[$id] = true;
         $previousAmbiguousId = $id;
@@ -818,12 +820,12 @@ function load_cadastre_snapshot(): ?array {
     } elseif ($conflicts !== null) {
         throw new RuntimeException('Cadastre conflicts are inconsistent.');
     }
-    if (!snapshot_list($manifest['sources'] ?? null) || count($manifest['sources']) !== 24) throw new RuntimeException('Cadastre sources are invalid.');
+    if (!snapshot_list($manifest['sources'] ?? null) || count($manifest['sources']) !== city_profile()['source_count']) throw new RuntimeException('Cadastre sources are invalid.');
     $sourceRecords = 0;
     $usableParcels = 0;
     $sourceUrls = [];
     foreach ($manifest['sources'] as $position => $source) {
-        if (!is_array($source) || ($source['code'] ?? null) !== sprintf('sofia-district-%02d', $position)
+        if (!is_array($source) || ($source['code'] ?? null) !== city_source_key($position)
             || !snapshot_string($source['label_bg'] ?? null, 200) || $source['label_bg'] === ''
             || !cadastre_source_url_valid($source['source_url'] ?? null) || isset($sourceUrls[$source['source_url']])
             || ($source['catalogue_url'] ?? null) !== CADASTRE_CATALOGUE_URL
@@ -846,7 +848,7 @@ function load_cadastre_snapshot(): ?array {
     if (!snapshot_list($manifest['records'] ?? null) || count($manifest['records']) < 1 || count($manifest['records']) > 1000) {
         throw new RuntimeException('Cadastre detail descriptors are invalid.');
     }
-    $root = __DIR__ . '/private/cadastre-snapshots';
+    $root = city_private_path('cadastre-snapshots');
     $directory = $root . '/' . $manifest['snapshot_id'];
     if (is_link($root) || is_link($directory) || !is_dir($directory)) throw new RuntimeException('Cadastre snapshot directory is unavailable.');
     $indexPath = $directory . '/index.tsv';
@@ -929,7 +931,7 @@ function cadastre_index_iterator(array $cadastre): Generator {
             if ($bytes > $descriptor['bytes'] || strlen($line) > ($hasFacets ? 160 : 120) || substr($line, -1) !== "\n") throw new RuntimeException('Cadastre index row is invalid.');
             hash_update($hash, $line);
             $parts = explode("\t", substr($line, 0, -1));
-            if (count($parts) !== ($hasFacets ? 7 : 4) || !preg_match('/^68134\.[0-9]{1,6}\.[0-9]{1,6}$/', $parts[0])
+            if (count($parts) !== ($hasFacets ? 7 : 4) || !city_parcel_id_valid($parts[0])
                 || ($previousId !== null && strcmp($previousId, $parts[0]) >= 0)
                 || !preg_match('/^[0-9]+(?:\.[0-9]+)?$/', $parts[1])
                 || !preg_match('/^(?:0|[1-9][0-9]{0,2})$/', $parts[2]) || !preg_match('/^(?:0|[1-9][0-9]{0,2})$/', $parts[3])) {
@@ -1038,7 +1040,7 @@ function cadastre_detail_fields(): array {
 
 function validate_cadastre_record($row, string $id, array $cadastre): void {
     $fields = cadastre_detail_fields();
-    if (!preg_match('/^68134\.[0-9]{1,6}\.[0-9]{1,6}$/', $id) || !is_array($row) || count($row) !== count($fields) + 3
+    if (!city_parcel_id_valid($id) || !is_array($row) || count($row) !== count($fields) + 3
         || ($row['cadastral_id'] ?? null) !== $id || !cadastre_area_valid($row['area_m2'] ?? null)
         || !is_int($row['source_index'] ?? null) || !isset($cadastre['sources'][$row['source_index']])) {
         throw new RuntimeException('Cadastre detail record is invalid.');
@@ -1483,6 +1485,7 @@ function registry_plot_sources(string $id, array $registry): array {
 
 try {
     $action = $_GET['action'] ?? '';
+    city_profile();
     $filter = in_array($action, ['viewport', 'search', 'boundaries'], true) ? map_filter_params() : null;
     $configFile = __DIR__ . '/private/config.php';
     if (!is_file($configFile)) {
@@ -1496,6 +1499,7 @@ try {
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
     $registry = load_registry_snapshot($filter);
+    if (!city_is_default() && $registry === null) throw new FilterUnavailableException('The data for this city has not been published yet.');
     if ($action === 'development') {
         require_once __DIR__ . '/development-data.php';
         if ($registry !== null) {
@@ -1511,6 +1515,7 @@ try {
     $cadastre = load_cadastre_snapshot();
     require_once __DIR__ . '/boundary-data.php';
     $parcelCatalogue = load_parcel_catalogue_snapshot();
+    if (!city_is_default() && ($parcelCatalogue === null || $cadastre === null)) throw new FilterUnavailableException('The data for this city has not been published yet.');
     if ($filter !== null) validate_cadastre_filter_selection($cadastre, $filter);
     if ($action === 'boundaries') {
         require_once __DIR__ . '/boundary-data.php';
@@ -1666,6 +1671,8 @@ try {
         if ($id === '' || text_length($id) > 80) {
             respond(['error' => 'A valid cadastral identifier is required.'], 400);
         }
+        // Another city must not show a Sofia coordinate or register row.
+        if (!city_is_default() && !city_parcel_id_valid($id) && !isset($registry['by_id'][$id])) respond(['error' => 'No record was found for this cadastral identifier.'], 404);
         if ($registry !== null) {
             $stmt = $pdo->prepare('SELECT cadastral_id, latitude AS lat, longitude AS lng FROM parcels WHERE cadastral_id = :id LIMIT 1');
             $stmt->execute(['id' => $id]);

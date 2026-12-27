@@ -2,6 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { CircleMarker, MapContainer, Marker, Pane, Popup, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import { divIcon, svg } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { CITY } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
 import { displayCount, pointType, REGISTER_COLORS } from '@/lib/registerUi';
 import ParcelGeometryLayer, { useParcelGeometry } from './ParcelGeometryLayer';
@@ -78,7 +79,7 @@ export default function MapView({
   const fallbackHelp = geometryReady ? pick('Координатна точка · няма налична еднозначна граница в тази снимка.', 'Coordinate point · no unambiguous boundary is available in this snapshot.') : pick('Координатна точка · пълните граници не са заредени за този изглед.', 'Coordinate point · complete boundaries are not loaded for this view.');
 
   return (
-    <MapContainer center={[42.684, 23.333]} zoom={13} zoomControl={false} preferCanvas className="h-full w-full" scrollWheelZoom>
+    <MapContainer center={CITY.center} zoom={CITY.zoom} zoomControl={false} preferCanvas className="h-full w-full" scrollWheelZoom>
       <TileLayer url={tiles.url} attribution={tiles.attribution} maxZoom={tiles.maxZoom} />
       <Pane name="parcel-boundaries" style={{ zIndex: 410 }}><ParcelGeometryLayer data={geometryReady ? geometry.data : EMPTY_GEOMETRY} dataKey={geometryReady ? geometry.key : 'empty'} selectedKey={selectedKey} hoveredKey={hoveredKey} onSelect={onSelect} onHover={onHover} /></Pane>
       <Pane name="parcel-points" style={{ zIndex: 430 }} />

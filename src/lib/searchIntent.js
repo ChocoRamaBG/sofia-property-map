@@ -23,8 +23,8 @@ export function isAddressQuery(value) {
 
   // City qualifiers aid the provider, but do not themselves identify an address.
   const local = query
-    .replace(/^(?:гр\.?\s*)?(?:софия|sofia)\s*[,;]\s*/u, '')
-    .replace(/[,;\s]+(?:гр\.?\s*)?(?:софия|sofia)\s*$/u, '')
+    .replace(/^(?:гр\.?\s*)?(?:софия|sofia|бургас|burgas)\s*[,;]\s*/u, '')
+    .replace(/[,;\s]+(?:гр\.?\s*)?(?:софия|sofia|бургас|burgas)\s*$/u, '')
     .trim();
   if (!local) return false;
 

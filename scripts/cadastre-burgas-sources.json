@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "catalogue_url": "https://kais.cadastre.bg/bg/OpenData",
+  "sources": [
+    {
+      "label_bg": "гр. Бургас (07079)",
+      "download_path": "/bg/OpenData/Download?path=област Бургас/община Бургас/гр. Бургас (07079)/поземлени имоти.zip",
+      "published_at": "15.12.2026 22:01:09",
+      "size_label": "10.04 MB"
+    }
+  ]
+}

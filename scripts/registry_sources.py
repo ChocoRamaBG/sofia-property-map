@@ -1,6 +1,8 @@
 """Source identities and historical column labels for Sofia register exports."""
 
-SOURCES = {
+from city_profiles import CITY
+
+SOFIA_SOURCES = {
     "building_permits": {
         "label_bg": "Регистър на разрешенията за строеж",
         "label_en": "Building permits register",
@@ -35,7 +37,31 @@ SOURCES = {
         "columns": ["Удостоверение", "Издател", "Възложител", "Обект", "Район", "Местност", "Квартал", "УПИ", "Пл. №", "Адрес"],
     },
 }
-CORE_CODES = ("building_permits", "exploitation_certificates", "projecting_visas")
+SOFIA_CORE_CODES = ("building_permits", "exploitation_certificates", "projecting_visas")
+
+# Burgas publishes yearly files on the national open-data portal. It has no
+# design-visa register, so that type is absent rather than published as empty.
+BURGAS_ORGANISATION = "cbf41545-cc03-4d36-ac03-ccb747d89912"
+BURGAS_SOURCES = {
+    "building_permits": {
+        "label_bg": "Община Бургас — регистри на издадените разрешения за строеж",
+        "label_en": "Burgas Municipality building permits registers",
+        "source_url": f"https://data.egov.bg/organisation/{BURGAS_ORGANISATION}/datasets?q=%D1%81%D1%82%D1%80%D0%BE%D0%B5%D0%B6",
+        "columns": [],
+    },
+    "exploitation_certificates": {
+        "label_bg": "Община Бургас — обекти, въведени в експлоатация (IV и V категория)",
+        "label_en": "Burgas Municipality buildings put into use (categories IV and V)",
+        "source_url": "https://data.egov.bg/organisation/dataset/7af811a7-3810-4e7c-aa83-d434237ac679",
+        "columns": [],
+    },
+}
+BURGAS_CORE_CODES = ("building_permits", "exploitation_certificates")
+
+SOURCES, CORE_CODES = {
+    "sofia": (SOFIA_SOURCES, SOFIA_CORE_CODES),
+    "burgas": (BURGAS_SOURCES, BURGAS_CORE_CODES),
+}[CITY.key]
 
 
 def labelled_fields(source_code: str, fields: dict) -> dict:
