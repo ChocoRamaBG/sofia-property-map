@@ -22,6 +22,10 @@ Pleven's yearly Excel files are read from pleven.bg on every run. The open-data 
 
 To release a change that affects both code and city data: run **Publish SofiaPermits website** first, then the city workflow. Until both have run, a new city reports that its data has not been published; Sofia is unaffected. Run the city tests separately with `python scripts/test_burgas_city.py` and `python scripts/test_pleven_city.py`, because one process works on one city.
 
+## My plots
+
+A visitor can collect up to 100 plots per city. The list and its names stay in `localStorage`; `api.php?action=plots&ids=` (at most 20 identifiers) returns their verified shapes at any zoom, independent of filters. The highlighted layer uses screen-pixel line widths so small plots stay visible, and the rest of the map can be hidden.
+
 ## Map and search filters
 
 The filter panel is identical in every city: one row for each document type (any, has, lacks), with an issue period under a required type, then kind of project, land area and cadastral attributes. A register that a city does not publish stays visible as having no data. Rows combine with `match=all`; older links with `match=any`, `no_records`, a stated district or a shared date range still work. Plot details name only companies stated as client or construction supervisor (`companies` on each document), never natural persons.

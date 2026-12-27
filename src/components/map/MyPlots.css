@@ -1,0 +1,45 @@
+.my-plot-pin { position: absolute; left: 1px; top: 0; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid #fff; border-radius: 50%; background: #e0146a; box-shadow: 0 1px 5px #0007; color: #fff; font-size: 12px; font-weight: 700; }
+.my-plot-pin::after { content: ''; position: absolute; left: 50%; bottom: -8px; border: 5px solid transparent; border-top-color: #fff; border-bottom: 0; transform: translateX(-50%); }
+.my-plot-pin.is-selected { background: #8c0841; }
+.my-plots { padding: 16px 20px 22px; font-size: 13px; line-height: 1.5; color: #24483f; }
+.my-plots > h1 { margin-bottom: 12px; font-size: 20px; font-weight: 700; color: #173b42; }
+.my-plots-pick { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 46px; border-radius: 10px; background: #173f47; color: #fff; font-weight: 650; }
+.my-plots-pick:hover { background: #20525c; }
+.my-plots-pick[aria-pressed="true"] { background: #e0146a; }
+.my-plots-empty { margin-top: 14px; color: #5d6f67; line-height: 1.65; }
+.my-plots-actions { display: grid; grid-template-columns: 1.35fr 1fr; gap: 8px; margin: 10px 0 14px; }
+.my-plots-actions > button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 6px; border: 1px solid #d5e0da; border-radius: 10px; font-size: 12px; font-weight: 600; }
+.my-plots-actions > button:hover { background: #f3f8f5; }
+.my-plots-actions > button[aria-pressed="true"] { border-color: #e0146a; background: #fdeef5; color: #a00c4a; }
+.my-plots li { display: flex; align-items: center; min-height: 58px; border-top: 1px solid #edf2ef; }
+.my-plots li.is-selected { background: #fdf3f8; }
+.my-plots-open { display: flex; flex: 1; align-items: center; gap: 11px; min-width: 0; min-height: 56px; padding: 6px 4px; text-align: left; }
+.my-plots-open:hover:not(:disabled) strong { text-decoration: underline; }
+.my-plots-open > span:last-child { min-width: 0; }
+.my-plots-open strong { display: block; font-weight: 650; color: #173b42; overflow-wrap: anywhere; }
+.my-plots-open small { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #62766e; }
+.my-plot-documents { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: #435a51; }
+.my-plot-documents > em { display: inline-flex; align-items: center; gap: 5px; font-style: normal; }
+.my-plot-documents i { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; }
+.my-plot-number { display: grid; flex-shrink: 0; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: #e0146a; color: #fff; font-size: 11px; font-weight: 700; }
+.my-plots-icon { display: grid; flex-shrink: 0; place-items: center; width: 36px; height: 44px; border-radius: 8px; color: #6c7f77; }
+.my-plots-icon:hover { background: #eef4f0; color: #173b42; }
+.my-plots li > form { display: flex; flex: 1; gap: 7px; padding: 7px 0; }
+.my-plots li input { flex: 1; min-width: 0; min-height: 42px; padding: 0 10px; border: 1px solid #a9c4b6; border-radius: 9px; font-size: 13px; }
+.my-plots li form > button { padding: 0 12px; border-radius: 9px; background: #1c6b54; color: #fff; font-size: 12px; font-weight: 600; }
+.my-plots-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid #edf2ef; font-size: 11px; color: #62766e; }
+.my-plots-foot > button { flex-shrink: 0; min-height: 40px; font-weight: 600; color: #a3442b; }
+.my-plots-error { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; color: #a3442b; }
+.my-plots-error > button { min-height: 36px; font-weight: 650; text-decoration: underline; }
+.my-plots button:focus-visible, .my-plots input:focus-visible, .my-plot-add:focus-visible, .map-choice-bar button:focus-visible { outline: 2px solid #287d68; outline-offset: 2px; }
+
+.my-plot-add { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; margin-bottom: 12px; border: 1px solid #e0146a; border-radius: 10px; background: #fff; color: #b30d53; font-size: 13px; font-weight: 650; }
+.my-plot-add:hover { background: #fdf3f8; }
+.my-plot-add[aria-pressed="true"] { background: #e0146a; color: #fff; }
+.map-choice-bar { position: absolute; left: 50%; top: 18px; z-index: 1000; display: flex; align-items: center; gap: 12px; max-width: calc(100% - 150px); min-height: 46px; padding: 4px 5px 4px 17px; border-radius: 24px; background: #173f47; box-shadow: 0 3px 14px #0004; color: #fff; font-size: 13px; line-height: 1.35; transform: translateX(-50%); }
+.map-choice-bar > button { flex-shrink: 0; min-height: 38px; padding: 0 15px; border-radius: 20px; background: #fff; color: #173f47; font-weight: 650; }
+.is-picking .leaflet-interactive { cursor: copy; }
+@media (max-width: 767px) {
+  .map-choice-bar { top: auto; bottom: 86px; width: max-content; max-width: calc(100% - 24px); }
+  .my-plots li input { font-size: 16px; }
+}

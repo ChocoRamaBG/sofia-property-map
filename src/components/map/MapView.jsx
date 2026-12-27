@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import { CITY } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
 import { displayCount, pointType, REGISTER_COLORS } from '@/lib/registerUi';
+import MyPlotsLayer from './MyPlotsLayer';
 import ParcelGeometryLayer, { useParcelGeometry } from './ParcelGeometryLayer';
 
 const EMPTY_GEOMETRY = { type: 'FeatureCollection', features: [] };
@@ -18,8 +19,9 @@ const TILES = {
   },
   satellite: {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Tiles &copy; Esri',
+    attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics',
     maxZoom: 19,
+    labels: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
   },
 };
 
@@ -63,25 +65,28 @@ function BoundsWatcher({ onChange }) {
 export default function MapView({
   parcels = [], selectedParcel, selectedKey, hoveredKey, baseLayer = 'standard', userLocation, addressLocation,
   onSelect, onHover, onBoundsChange, onMapReady, onClusterClick,
-  parcelMode = 'points', bounds, filters = {}, active = true, boundaryRevision = 0, onBoundaryStatusChange, dataMode = 'properties',
+  parcelMode = 'points', bounds, filters = {}, active = true, boundaryRevision = 0, onBoundaryStatusChange, dataMode = 'properties', myPlots = [], onlyMyPlots = false,
 }) {
   const { t, lang, pick } = useI18n();
   const businesses = dataMode === 'companies';
   const pointRenderer = useMemo(() => svg({ padding: 0.15, pane: 'parcel-points' }), []);
-  const geometry = useParcelGeometry({ bounds, filters, active, parcelMode, revision: boundaryRevision });
-  const geometryReady = parcelMode === 'boundaries' && Boolean(geometry.data);
-  const visiblePoints = geometryReady ? geometry.data.fallback_points : parcels;
+  const geometry = useParcelGeometry({ bounds, filters, active: active && !onlyMyPlots, parcelMode, revision: boundaryRevision });
+  const geometryReady = !onlyMyPlots && parcelMode === 'boundaries' && Boolean(geometry.data);
+  const myIds = new Set(myPlots.filter((item) => item.shape).map((item) => item.id));
+  const visiblePoints = onlyMyPlots ? [] : geometryReady ? geometry.data.fallback_points : parcels;
   const selectedInGeometry = geometryReady && geometry.data.features.some((feature) => feature.properties.cadastral_id === selectedKey);
   useEffect(() => { onBoundaryStatusChange?.(parcelMode === 'boundaries' ? geometry.status : null); }, [onBoundaryStatusChange, parcelMode, geometry.status]);
   const tiles = TILES[baseLayer] || TILES.standard;
   const selectedInView = selectedInGeometry || visiblePoints.some((item) => pointIdentity(item) === selectedKey);
-  const selectedOutside = !selectedInView && selectedParcel?.lat != null && selectedParcel?.lng != null && Number.isFinite(Number(selectedParcel.lat)) && Number.isFinite(Number(selectedParcel.lng)) ? selectedParcel : null;
+  const selectedOutside = !selectedInView && !myIds.has(selectedKey) && selectedParcel?.lat != null && selectedParcel?.lng != null && Number.isFinite(Number(selectedParcel.lat)) && Number.isFinite(Number(selectedParcel.lng)) ? selectedParcel : null;
   const fallbackHelp = geometryReady ? pick('Координатна точка · няма налична еднозначна граница в тази снимка.', 'Coordinate point · no unambiguous boundary is available in this snapshot.') : pick('Координатна точка · пълните граници не са заредени за този изглед.', 'Coordinate point · complete boundaries are not loaded for this view.');
 
   return (
     <MapContainer center={CITY.center} zoom={CITY.zoom} zoomControl={false} preferCanvas className="h-full w-full" scrollWheelZoom>
-      <TileLayer url={tiles.url} attribution={tiles.attribution} maxZoom={tiles.maxZoom} />
-      <Pane name="parcel-boundaries" style={{ zIndex: 410 }}><ParcelGeometryLayer data={geometryReady ? geometry.data : EMPTY_GEOMETRY} dataKey={geometryReady ? geometry.key : 'empty'} selectedKey={selectedKey} hoveredKey={hoveredKey} onSelect={onSelect} onHover={onHover} /></Pane>
+      <TileLayer url={tiles.url} attribution={tiles.attribution} maxZoom={tiles.maxZoom} key={baseLayer} />
+      {tiles.labels && <TileLayer url={tiles.labels} maxZoom={tiles.maxZoom} zIndex={2} />}
+      <Pane name="parcel-boundaries" style={{ zIndex: 410 }}><ParcelGeometryLayer data={geometryReady ? geometry.data : EMPTY_GEOMETRY} dataKey={geometryReady ? geometry.key : 'empty'} selectedKey={selectedKey} hoveredKey={hoveredKey} onSelect={onSelect} onHover={onHover} photo={baseLayer === 'satellite'} /></Pane>
+      <MyPlotsLayer items={myPlots} selectedKey={selectedKey} onSelect={onSelect} />
       <Pane name="parcel-points" style={{ zIndex: 430 }} />
       {visiblePoints.map((item, index) => {
         const cluster = item.kind === 'cluster';

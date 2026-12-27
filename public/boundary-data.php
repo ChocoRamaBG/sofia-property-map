@@ -12,6 +12,7 @@ const BOUNDARY_MAX_SHARDS = 1024;
 const BOUNDARY_MAX_FEATURE_VERTICES = 200000;
 const BOUNDARY_MAX_DATASET_VERTICES = 10000000;
 const BOUNDARY_MIN_ZOOM = 16;
+const BOUNDARY_MAX_CHOSEN = 20;
 const BOUNDARY_MAX_FEATURES = 600;
 const BOUNDARY_MAX_VIEW_VERTICES = 100000;
 const BOUNDARY_MAX_RESPONSE_BYTES = 3 * 1024 * 1024;
@@ -234,6 +235,62 @@ function boundary_reply(?array $snapshot, string $status, ?string $reason = null
         'dimension_method' => 'published_AREA_and_PERIM_snapshot', 'scope' => parcel_catalogue_available($snapshot) ? 'official_snapshot_parcels' : 'exact_id_mapped_parcels'];
 }
 
+/** Reads verified shapes for exact index entries; null means too many vertices. */
+function boundary_features(array $snapshot, array $candidates, array $plots, int &$viewVertices): ?array {
+    $needed = [];
+    foreach ($candidates as $entry) $needed[$entry['shard']] = true;
+    $features = []; $tooManyVertices = false;
+    foreach ($needed as $position => $_) {
+        $shard = $snapshot['shards'][$position];
+        $data = bounded_registry_json(boundary_file($snapshot, $shard), 1024 * 1024, $shard['bytes'], $shard['sha256']);
+        if (($data['type'] ?? null) !== 'FeatureCollection' || !snapshot_list($data['features'] ?? null) || count($data['features']) !== $shard['feature_count']) throw new RuntimeException('Boundary GeoJSON shard is invalid.');
+        $shardVertices = 0; $seen = [];
+        foreach ($data['features'] as $feature) {
+            if (!is_array($feature)) throw new RuntimeException('Boundary GeoJSON feature is invalid.');
+            $vertices = boundary_feature_vertices($feature, $snapshot, $shard); $shardVertices += $vertices;
+            $id = $feature['id']; if (isset($seen[$id])) throw new RuntimeException('Boundary shard contains a duplicate parcel.'); $seen[$id] = true;
+            if (!isset($candidates[$id])) continue;
+            $entry = $candidates[$id];
+            if ($entry['shard'] !== $position || !boundary_contains($entry['bbox'], $feature['bbox'], 0.00000001)) throw new RuntimeException('Boundary exact-ID spatial index differs from its geometry.');
+            foreach ($entry['bbox'] as $edge => $value) if (abs($value - $feature['bbox'][$edge]) > 0.0000011) throw new RuntimeException('Boundary index margin exceeds outward rounding.');
+            $viewVertices += $vertices;
+            if ($viewVertices > BOUNDARY_MAX_VIEW_VERTICES) { $tooManyVertices = true; $features = []; continue; }
+            $properties = $feature['properties'];
+            $feature = ['type' => 'Feature', 'id' => $id, 'bbox' => $feature['bbox'], 'geometry' => $feature['geometry'],
+                'properties' => $plots[$id] + ['area_m2' => $properties['area_m2'], 'published_perimeter_m' => $properties['perimeter_m'],
+                    'vertex_count' => $vertices, 'source' => boundary_public_source($snapshot, $properties['source_key']), 'boundary_status' => 'matched']];
+            $features[$id] = $feature;
+        }
+        if ($shardVertices !== $shard['vertex_count']) throw new RuntimeException('Boundary shard vertex total differs.');
+        unset($data, $seen);
+    }
+    return $tooManyVertices ? null : $features;
+}
+
+/** Shapes of chosen plots at any zoom. Filters and the map view do not apply. */
+function boundary_plots(PDO $pdo, ?array $registry): array {
+    $ids = explode(',', (string)($_GET['ids'] ?? ''));
+    if (count($ids) > BOUNDARY_MAX_CHOSEN || count(array_unique($ids)) !== count($ids)) throw new InvalidArgumentException('Invalid list of cadastral identifiers.');
+    foreach ($ids as $id) if (!boundary_id_valid($id)) throw new InvalidArgumentException('Invalid cadastral identifier.');
+    $snapshot = load_boundary_snapshot();
+    if ($snapshot === null || !parcel_catalogue_available($snapshot)) return boundary_reply(null, 'unavailable', 'snapshot_not_published');
+    $wanted = array_fill_keys($ids, true); $flags = parcel_catalogue_flags($pdo, $registry); $plots = []; $candidates = [];
+    foreach (parcel_catalogue_iterator($snapshot) as $entry) if (isset($wanted[$entry['cadastral_id']])) $plots[$entry['cadastral_id']] = parcel_catalogue_plot($entry, $snapshot, $flags);
+    foreach (boundary_index_iterator($snapshot) as $entry) if (isset($plots[$entry['cadastral_id']])) $candidates[$entry['cadastral_id']] = $entry;
+    $vertices = 0;
+    $features = boundary_features($snapshot, $candidates, $plots, $vertices);
+    if ($features === null) return boundary_reply($snapshot, 'too_dense', 'vertex_limit');
+    if (count($features) !== count($candidates)) throw new RuntimeException('A requested boundary geometry is missing.');
+    $reply = boundary_reply($snapshot, 'available'); $reply['features'] = array_values($features); $reply['unlocated_ids'] = [];
+    foreach ($ids as $id) {
+        if (isset($features[$id])) continue;
+        if (isset($plots[$id]) && $plots[$id]['lat'] !== null) $reply['fallback_points'][] = $plots[$id] + ['kind' => 'plot', 'boundary_status' => 'unavailable'];
+        else $reply['unlocated_ids'][] = $id;
+    }
+    $reply['geometry_count'] = count($features); $reply['missing_count'] = count($reply['fallback_points']); $reply['total'] = $reply['geometry_count'] + $reply['missing_count'];
+    return $reply;
+}
+
 function boundary_response(PDO $pdo, ?array $registry, ?array $cadastre, array $filter): array {
     $snapshot = load_boundary_snapshot();
     if ($snapshot === null) return boundary_reply(null, 'unavailable', 'snapshot_not_published');
@@ -286,32 +343,9 @@ function boundary_response(PDO $pdo, ?array $registry, ?array $cadastre, array $
         foreach ($query->fetchAll() as $row) $plots[$row['cadastral_id']] = $registry === null ? serialize_plot($row) : registry_plot($row, $registry);
     }
     if (count($plots) !== count($visibleIds)) throw new RuntimeException('Mapped boundary plots changed during the request.');
-    $features = []; $viewVertices = 0; $tooManyVertices = false;
-    foreach ($needed as $position => $_) {
-        $shard = $snapshot['shards'][$position];
-        $data = bounded_registry_json(boundary_file($snapshot, $shard), 1024 * 1024, $shard['bytes'], $shard['sha256']);
-        if (($data['type'] ?? null) !== 'FeatureCollection' || !snapshot_list($data['features'] ?? null) || count($data['features']) !== $shard['feature_count']) throw new RuntimeException('Boundary GeoJSON shard is invalid.');
-        $shardVertices = 0; $seen = [];
-        foreach ($data['features'] as $feature) {
-            if (!is_array($feature)) throw new RuntimeException('Boundary GeoJSON feature is invalid.');
-            $vertices = boundary_feature_vertices($feature, $snapshot, $shard); $shardVertices += $vertices;
-            $id = $feature['id']; if (isset($seen[$id])) throw new RuntimeException('Boundary shard contains a duplicate parcel.'); $seen[$id] = true;
-            if (!isset($candidates[$id])) continue;
-            $entry = $candidates[$id];
-            if ($entry['shard'] !== $position || !boundary_contains($entry['bbox'], $feature['bbox'], 0.00000001)) throw new RuntimeException('Boundary exact-ID spatial index differs from its geometry.');
-            foreach ($entry['bbox'] as $edge => $value) if (abs($value - $feature['bbox'][$edge]) > 0.0000011) throw new RuntimeException('Boundary index margin exceeds outward rounding.');
-            $viewVertices += $vertices;
-            if ($viewVertices > BOUNDARY_MAX_VIEW_VERTICES) { $tooManyVertices = true; $features = []; continue; }
-            $properties = $feature['properties'];
-            $feature = ['type' => 'Feature', 'id' => $id, 'bbox' => $feature['bbox'], 'geometry' => $feature['geometry'],
-                'properties' => $plots[$id] + ['area_m2' => $properties['area_m2'], 'published_perimeter_m' => $properties['perimeter_m'],
-                    'vertex_count' => $vertices, 'source' => boundary_public_source($snapshot, $properties['source_key']), 'boundary_status' => 'matched']];
-            $features[$id] = $feature;
-        }
-        if ($shardVertices !== $shard['vertex_count']) throw new RuntimeException('Boundary shard vertex total differs.');
-        unset($data, $seen);
-    }
-    if ($tooManyVertices) return boundary_reply($snapshot, 'too_dense', 'vertex_limit');
+    $viewVertices = 0;
+    $features = boundary_features($snapshot, $candidates, $plots, $viewVertices);
+    if ($features === null) return boundary_reply($snapshot, 'too_dense', 'vertex_limit');
     if (count($features) !== count($candidates)) throw new RuntimeException('A requested boundary geometry is missing.');
     $reply = boundary_reply($snapshot, 'available'); ksort($features, SORT_STRING); $reply['features'] = array_values($features);
     foreach ($missing as $id => $_) $reply['fallback_points'][] = $plots[$id] + ['kind' => 'plot', 'boundary_status' => 'unavailable'];
