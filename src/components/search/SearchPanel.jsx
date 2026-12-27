@@ -1,9 +1,7 @@
 import React, { useId } from 'react';
 import { ArrowRight, Loader2, MapPin, Search, X } from 'lucide-react';
-import { CITY } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
 import SearchResults from '@/components/search/SearchResults';
-import BusinessAddressSearch from './BusinessAddressSearch';
 import './SidebarPanels.css';
 
 export default function SearchPanel({
@@ -11,7 +9,6 @@ export default function SearchPanel({
   searchTerms = [], searchMatch = 'all', onRemoveTerm, onClearTerms, onSearchMatchChange,
   resultTotal, resultMappedTotal, resultUnmappedTotal, resultsTruncated, searchError,
   addressIntent = false, onFindAddress, onSubmitAsRecords, addressProviderLabel,
-  businessSearchState, onBusinessSearchStateChange, onSelectBusiness,
 }) {
   const { t, pick } = useI18n();
   const matchGroup = useId();
@@ -70,7 +67,6 @@ export default function SearchPanel({
           )}
         </div>
       )}
-      {CITY.companies && <BusinessAddressSearch state={businessSearchState} onStateChange={onBusinessSearchStateChange} onSelect={onSelectBusiness} />}
       <SearchResults results={results} onSelect={onSelectResult} query={resultQuery} total={resultTotal} mappedTotal={resultMappedTotal} unmappedTotal={resultUnmappedTotal} truncated={resultsTruncated} loading={loading} error={searchError} />
       <details className="search-help"><summary>{pick('Как работи търсенето?', 'How does search work?')}</summary><p>{t('search.hint')}</p><p>{t('search.mapHelp')}</p>{searchTerms.length >= 2 && <p>{t(`search.matchHelp.${searchMatch === 'any' ? 'any' : 'all'}`)}</p>}</details>
     </section>

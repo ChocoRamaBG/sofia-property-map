@@ -159,12 +159,25 @@ function development_identity(array $document, array $fields): array {
     return [hash('sha256', $document['source_code'] . "\n" . json_encode($identity, JSON_UNESCAPED_UNICODE)), $number, $district, $reliable];
 }
 
+const DEVELOPMENT_INVESTOR_FIELDS = ['възложител' => 'Възложител', 'инвеститор' => 'Инвеститор', 'contracting authority' => 'Възложител', 'investor' => 'Инвеститор'];
+const DEVELOPMENT_SUPERVISOR_FIELDS = ['надзор' => 'Строителен надзор', 'строителен надзор' => 'Строителен надзор', 'supervisor' => 'Строителен надзор'];
+
 function development_investors(array $fields): array {
+    return development_entities($fields, DEVELOPMENT_INVESTOR_FIELDS);
+}
+
+function development_supervisors(array $fields): array {
+    return development_entities($fields, DEVELOPMENT_SUPERVISOR_FIELDS);
+}
+
+/** Only companies and public organizations; a person's name is never returned. */
+function development_entities(array $fields, array $roles): array {
     $entities = [];
-    foreach (['възложител' => 'Възложител', 'инвеститор' => 'Инвеститор', 'contracting authority' => 'Възложител', 'investor' => 'Инвеститор'] as $field => $label) {
+    foreach ($roles as $field => $label) {
         $text = development_field($fields, [$field], 3000);
         if ($text === null) continue;
-        foreach (preg_split('/[,;\n]+/u', $text) as $segment) {
+        // Some rows close a quoted name with an apostrophe.
+        foreach (preg_split('/[,;\n]+/u', str_replace("'", '"', $text)) as $segment) {
             $segment = trim($segment);
             // Retain allowlisted incorporated companies/public organizations.
             // Sole traders and unincorporated partnerships are not treated as
@@ -315,7 +328,7 @@ function development_response(PDO $pdo, ?array $registry, array $params): array 
             'observation_count' => $group[6], 'district' => $district,
             'address' => development_field($fields, ['адрес', 'address', 'местоположение', 'обхват', 'обхват и идентификатори', 'scope and identifiers', 'scope', 'location'], 1000),
             'description' => development_field($fields, ['обект', 'строеж/обект', 'строеж / обект', 'object', 'construction / object']),
-            'investors' => development_investors($fields), 'cadastral_ids' => $ids,
+            'investors' => development_investors($fields), 'supervisors' => development_supervisors($fields), 'cadastral_ids' => $ids,
             'cadastral_id_count' => count($document['cadastral_ids']), 'cadastral_ids_truncated' => count($ids) !== count($document['cadastral_ids']), 'plots' => []];
     }
     unset($groups);

@@ -9,6 +9,7 @@ import os
 os.environ['PERMITS_CITY'] = 'burgas'
 
 import json
+import subprocess
 import tempfile
 import unittest
 from datetime import date
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import burgas_registers as registers
 import city_registers
-from city_test_support import PHP, prepare_site, publish_twice, request, viewport
+from city_test_support import PHP, ROOT, prepare_site, publish_twice, request, viewport
 
 STAMP = '2026-12-27T10:00:00+00:00'
 
@@ -152,6 +153,14 @@ class BurgasApiTests(unittest.TestCase):
         self.assertIn('07079.618.1', shown)
         for wrong in ('building_permits', 'no_records', 'other'):
             self.assertIn('error', self.viewport(**permits, exclude_types=wrong))
+
+    def test_only_companies_are_named_in_documents(self):
+        code = "function cadastre_fold_text($t){return mb_strtolower($t);} require $argv[1]; echo json_encode(array_map(fn($v)=>array_column(development_supervisors(['надзор'=>$v]),'value'), json_decode($argv[2],true)), JSON_UNESCAPED_UNICODE);"
+        values = ['"БУЛ КОНТРОЛ\' ЕООД', '"БОНЕД КОНСУЛТИНГ" ЕООД', 'Иван Петров', '']
+        result = subprocess.run([PHP, '-r', code, str(ROOT / 'public/development-data.php'), json.dumps(values)], capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout), [['„БУЛ КОНТРОЛ“ ЕООД'], ['„БОНЕД КОНСУЛТИНГ“ ЕООД'], [], []])
+        documents = [row for source in self.request(action='plot', id='07079.618.5')['sources'] for row in source['documents']]
+        self.assertTrue(documents and all(isinstance(row['companies'], list) for row in documents))
 
     def test_plot_details_have_register_evidence_without_person_names(self):
         plot = self.request(action='plot', id='07079.618.1')
