@@ -88,7 +88,9 @@ class Portal:
                     payload = response.read(MAX_RESPONSE_BYTES + 1)
             except HTTPError as error:
                 if error.code not in (429, 502, 503, 504) or attempt == 3:
-                    raise
+                    # State the portal's own explanation; a refusal is never worked around.
+                    reason = re.sub(r"<[^>]+>|\s+", " ", error.read(4096).decode("utf-8", "replace"))
+                    raise ValueError(f"The open-data portal answered HTTP {error.code} to {method} (server: {error.headers.get('Server')}): {clean(reason)[:600]}") from error
                 stated = error.headers.get("Retry-After", "")
                 time.sleep(min(120, int(stated)) if stated.isdigit() else 65)
                 continue
