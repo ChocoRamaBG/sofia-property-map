@@ -162,6 +162,15 @@ class BurgasApiTests(unittest.TestCase):
         documents = [row for source in self.request(action='plot', id='07079.618.5')['sources'] for row in source['documents']]
         self.assertTrue(documents and all(isinstance(row['companies'], list) for row in documents))
 
+    def test_chosen_plots_have_shapes_at_any_zoom(self):
+        chosen = self.request(action='plots', ids='07079.618.5,07079.618.900,07079.1.1')
+        self.assertEqual(sorted(row['id'] for row in chosen['features']), ['07079.618.5', '07079.618.900'])
+        self.assertEqual(chosen['unlocated_ids'], ['07079.1.1'])
+        self.assertTrue(chosen['complete'])
+        self.assertTrue(all(row['properties']['area_m2'] and row['properties']['lat'] for row in chosen['features']))
+        for wrong in ('', 'x', '07079.618.5,07079.618.5', ','.join(f'07079.618.{n}' for n in range(1, 22))):
+            self.assertIn('error', self.request(action='plots', ids=wrong))
+
     def test_plot_details_have_register_evidence_without_person_names(self):
         plot = self.request(action='plot', id='07079.618.1')
         self.assertEqual(plot['cadastre']['area_m2'], 900)

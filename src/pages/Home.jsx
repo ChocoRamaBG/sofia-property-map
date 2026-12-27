@@ -1,5 +1,5 @@
 import React, { lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Building2, ChevronDown, Loader2, MapPin, PanelLeft, PanelLeftClose, Search, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Building2, ChevronDown, Loader2, MapPin, PanelLeft, PanelLeftClose, Search, ShieldCheck, SlidersHorizontal, Star } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -13,6 +13,8 @@ import { isAddressQuery } from '@/lib/searchIntent';
 import AppHeader from '@/components/AppHeader';
 import AsyncPanel from '@/components/AsyncPanel';
 import MapToolbar from '@/components/map/MapToolbar';
+import MyPlotsPanel from '@/components/map/MyPlotsPanel';
+import { MY_PLOTS_LIMIT, plotsBounds, useMyPlots, useMyPlotShapes } from '@/lib/myPlots';
 import MapLegend from '@/components/map/MapLegend';
 import SearchPanel from '@/components/search/SearchPanel';
 import RegisterFilters from '@/components/search/RegisterFilters';
@@ -34,6 +36,10 @@ function watchingEnabled() {
 }
 function initialParcelMode() {
   try { return localStorage.getItem('sofiapermits.parcel-display.v1') === 'boundaries' ? 'boundaries' : 'points'; } catch { return 'points'; }
+}
+const BASE_LAYER_KEY = 'sofiapermits.base-layer.v1';
+function initialBaseLayer() {
+  try { return localStorage.getItem(BASE_LAYER_KEY) === 'satellite' ? 'satellite' : 'standard'; } catch { return 'standard'; }
 }
 const WORKSPACES = ['map', 'offers', 'activity'].filter((name) => name !== 'offers' || CITY.offers);
 const requestedMapDataset = () => CITY.companies && new URL(window.location.href).searchParams.get('layer') === 'companies' ? 'companies' : 'properties';
@@ -75,7 +81,10 @@ export default function Home() {
   const [selected, setSelected] = useState(null);
   const [canReturnToSearch, setCanReturnToSearch] = useState(false);
   const [hoveredKey, setHoveredKey] = useState(null);
-  const [baseLayer, setBaseLayer] = useState('standard');
+  const [baseLayer, setBaseLayer] = useState(initialBaseLayer);
+  const { plots: myPlots, toggle: toggleMyPlot, rename: renameMyPlot, clear: clearMyPlots } = useMyPlots();
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [parcelMode, setParcelMode] = useState(initialParcelMode);
   const [mapDataset, setMapDataset] = useState(requestedMapDataset);
   const mapDatasetRef = useRef(mapDataset);
@@ -166,6 +175,40 @@ export default function Home() {
     setParcelMode(next); setBoundaryStatus(null);
     try { localStorage.setItem('sofiapermits.parcel-display.v1', next); } catch { /* This view still works without storage. */ }
   }, []);
+  const changeBaseLayer = useCallback((next) => {
+    setBaseLayer(next);
+    try { localStorage.setItem(BASE_LAYER_KEY, next); } catch { /* This view still works without storage. */ }
+  }, []);
+  const properties = mapDataset === 'properties';
+  const mine = useMyPlotShapes(myPlots, workspace === 'map' && properties);
+  const hidingRest = properties && onlyMine && myPlots.length > 0;
+  const pickingPlots = properties && picking;
+  const toggleMine = useCallback((id) => {
+    if (!toggleMyPlot(id)) toast({ title: lang === 'bg' ? `Списъкът побира до ${MY_PLOTS_LIMIT} имота от този град.` : `The list holds up to ${MY_PLOTS_LIMIT} plots of this city.`, variant: 'destructive' });
+  }, [toggleMyPlot, toast, lang]);
+  const showAllMine = useCallback(() => {
+    const extent = plotsBounds(mine.items);
+    if (map && extent) map.fitBounds(extent, { padding: [60, 60], maxZoom: 18 });
+  }, [map, mine.items]);
+  const changeOnlyMine = useCallback((next) => {
+    setOnlyMine(next);
+    if (next) { setPicking(false); showAllMine(); if (isMobile) setSearchOpen(false); }
+  }, [showAllMine, isMobile]);
+  const changePicking = useCallback((next) => {
+    setPicking(next);
+    if (next) { setOnlyMine(false); setSelected(null); setParcelMode('boundaries'); setBoundaryStatus(null); if (isMobile) setSearchOpen(false); }
+  }, [isMobile]);
+  const openMine = useCallback((shape) => {
+    navigationGeneration.current += 1; pendingAddressNavigation.current = null;
+    const extent = plotsBounds([{ shape }]);
+    if (map && extent) map.fitBounds(extent, { padding: [90, 90], maxZoom: 18 });
+    if (isMobile) setSearchOpen(false); else setSelected(shape.plot);
+  }, [map, isMobile]);
+  const openMyPlots = useCallback(() => {
+    navigationGeneration.current += 1; pendingAddressNavigation.current = null; setAddressRequest(null);
+    setSearchTab('mine');
+    if (isMobile) setSearchOpen(true); else { setSidebarCollapsed(false); sidebarScroll.current?.scrollTo({ top: 0 }); }
+  }, [isMobile]);
   const retryMapData = useCallback(() => { setBoundaryRevision((value) => value + 1); refetchViewport(); }, [refetchViewport]);
 
   useEffect(() => { if (!mapVisited) return undefined; let active = true; realEstateApi.meta().then((data) => { if (active) setMeta(data); }).catch(() => {}); return () => { active = false; }; }, [mapVisited]);
@@ -321,7 +364,7 @@ export default function Home() {
     });
     return () => { window.cancelAnimationFrame(frame); };
   }, [selected, isMobile, searchOpen, map]);
-  const handleSelect = useCallback((plot) => { navigationGeneration.current += 1; pendingAddressNavigation.current = null; trackEvent('property_open', { entry_point: 'map' }); if (mapDataset === 'properties') rememberSearchView(plot); setSelected(plot); setSearchOpen(false); }, [rememberSearchView, mapDataset]);
+  const handleSelect = useCallback((plot) => { if (pickingPlots) { toggleMine(plot.cadastral_id); return; } navigationGeneration.current += 1; pendingAddressNavigation.current = null; trackEvent('property_open', { entry_point: 'map' }); if (mapDataset === 'properties') rememberSearchView(plot); setSelected(plot); setSearchOpen(false); }, [rememberSearchView, mapDataset, pickingPlots, toggleMine]);
   const handleClear = useCallback(() => { setQuery(''); }, []);
   const handleQueryChange = useCallback((value) => { setQuery(value); }, []);
   const handleFilterChange = useCallback((value) => {
@@ -355,6 +398,7 @@ export default function Home() {
     changeWorkspace('activity');
   }, [changeWorkspace]);
   const editFilters = useCallback(() => {
+    setSearchTab((tab) => tab === 'mine' ? 'records' : tab);
     if (isMobile) setSearchOpen(true);
     else {
       setSidebarCollapsed(false);
@@ -384,8 +428,9 @@ export default function Home() {
   const handleSearchTabKeys = (event) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
-    const next = event.key === 'Home' ? 'records' : event.key === 'End' ? 'address' : searchTab === 'records' ? 'address' : 'records';
-    if (next === 'records') {
+    const tabs = ['records', 'address', 'mine'];
+    const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[2] : tabs[(tabs.indexOf(searchTab) + (event.key === 'ArrowRight' ? 1 : 2)) % 3];
+    if (next !== 'address') {
       navigationGeneration.current += 1; pendingAddressNavigation.current = null; setAddressRequest(null);
     }
     setSearchTab(next);
@@ -498,6 +543,7 @@ export default function Home() {
     <div className="search-mode-tabs" role="tablist" onKeyDown={handleSearchTabKeys} aria-label={lang === 'bg' ? 'Начин на търсене' : 'Search method'}>
       <button type="button" id="records-search-tab" role="tab" tabIndex={searchTab === 'records' ? 0 : -1} aria-selected={searchTab === 'records'} aria-controls="records-search-panel" onClick={() => { navigationGeneration.current += 1; pendingAddressNavigation.current = null; setAddressRequest(null); setSearchTab('records'); }}>{lang === 'bg' ? 'Търсене' : 'Search'}</button>
       <button type="button" id="address-search-tab" role="tab" tabIndex={searchTab === 'address' ? 0 : -1} aria-selected={searchTab === 'address'} aria-controls="address-search-panel" onClick={() => setSearchTab('address')}><MapPin size={14} aria-hidden="true" />{lang === 'bg' ? 'Адрес' : 'Address'}</button>
+      <button type="button" id="mine-search-tab" role="tab" tabIndex={searchTab === 'mine' ? 0 : -1} aria-selected={searchTab === 'mine'} aria-controls="mine-search-panel" onClick={openMyPlots}><Star size={14} aria-hidden="true" />{lang === 'bg' ? 'Моите' : 'My plots'}{myPlots.length > 0 && <b className="search-tab-count">{myPlots.length}</b>}</button>
     </div>
     <div id="records-search-panel" role="tabpanel" aria-labelledby="records-search-tab" hidden={searchTab !== 'records'}>
     <SearchPanel panelRef={searchPanel} query={query} onQueryChange={handleQueryChange} onSubmit={handleSearch} onClear={handleClear} loading={searching}
@@ -512,8 +558,12 @@ export default function Home() {
       {addressVisited && <AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={20} className="animate-spin" />{lang === 'bg' ? 'Зареждане на търсенето по адрес…' : 'Loading address search…'}</div>}><AddressSearch onSelectLocation={handleAddressSelect} selectedLocation={addressLocation} onClearLocation={clearAddress}
         externalRequest={addressRequest} isRequestCurrent={addressRequestCurrent} onRequestHandled={addressRequestHandled} onLookupStart={addressLookupStarted} onProviderChange={setAddressProvider} /></AsyncPanel>}
     </div>
-    <div ref={filterPanel}><RegisterFilters value={filters} onChange={handleFilterChange} options={meta?.filter_options} onOpenPermitList={openPermitList} /></div>
-    <DatasetSummary meta={meta} />
+    <div id="mine-search-panel" role="tabpanel" aria-labelledby="mine-search-tab" hidden={searchTab !== 'mine'}>
+      <MyPlotsPanel items={mine.items} loading={mine.loading} error={mine.error} onRetry={mine.retry} only={hidingRest} onOnlyChange={changeOnlyMine} picking={pickingPlots} onPickingChange={changePicking} selectedKey={selected?.cadastral_id || null}
+        onOpen={openMine} onShowAll={() => { showAllMine(); if (isMobile) setSearchOpen(false); }} onRename={renameMyPlot} onRemove={toggleMyPlot} onClear={() => { clearMyPlots(); setOnlyMine(false); }} />
+    </div>
+    <div ref={filterPanel} hidden={searchTab === 'mine'}><RegisterFilters value={filters} onChange={handleFilterChange} options={meta?.filter_options} onOpenPermitList={openPermitList} /></div>
+    <div hidden={searchTab === 'mine'}><DatasetSummary meta={meta} /></div>
     </div>
     <nav className="sidebar-footer" aria-label={lang === 'bg' ? 'Информация за сайта' : 'Site information'}><a href="/about.html">{lang === 'bg' ? 'За данните' : 'About the data'}</a><a href="/privacy.html">{lang === 'bg' ? 'Поверителност' : 'Privacy'}</a></nav>
   </>;
@@ -526,20 +576,22 @@ export default function Home() {
       {workspace === 'map' && returnToDevelopment && <div className="development-return-bar"><button type="button" onClick={backToDevelopment}><ArrowLeft size={16} />{lang === 'bg' ? 'Обратно към строителната активност' : 'Back to construction activity'}</button><span>{lang === 'bg' ? 'Избраният период и списъкът са запазени.' : 'Your selected period and list are preserved.'}</span></div>}
       {mapVisited && <main hidden={workspace !== 'map'} className={`map-workspace ${selected ? 'has-selected' : ''}`}>
         {!isMobile && <aside id="map-sidebar" ref={sidebarScroll} className="workspace-sidebar" hidden={sidebarCollapsed} aria-label={t('search.title')}>{sidebar}</aside>}
-        <div className="map-stage">
-          <AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={24} className="animate-spin" />{lang === 'bg' ? 'Зареждане на картата…' : 'Loading map…'}</div>}><MapView parcels={mapDataset === 'companies' ? businessViewport.parcels : parcels} dataMode={mapDataset} selectedParcel={selected} selectedKey={selected?.cadastral_id || selected?.address_id || null} hoveredKey={hoveredKey} baseLayer={baseLayer} parcelMode={mapDataset === 'companies' ? 'points' : parcelMode} bounds={bounds} filters={filters} active={workspace === 'map' && mapDataset === 'properties'} boundaryRevision={boundaryRevision} onBoundaryStatusChange={setBoundaryStatus} userLocation={userLocation} addressLocation={addressLocation} onSelect={handleSelect} onHover={setHoveredKey} onBoundsChange={setBounds} onMapReady={setMap} onClusterClick={handleClusterClick} /></AsyncPanel>
+        <div className={`map-stage${pickingPlots ? ' is-picking' : ''}`}>
+          <AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={24} className="animate-spin" />{lang === 'bg' ? 'Зареждане на картата…' : 'Loading map…'}</div>}><MapView parcels={mapDataset === 'companies' ? businessViewport.parcels : parcels} dataMode={mapDataset} selectedParcel={selected} selectedKey={selected?.cadastral_id || selected?.address_id || null} hoveredKey={hoveredKey} baseLayer={baseLayer} myPlots={properties ? mine.items : []} onlyMyPlots={hidingRest} parcelMode={mapDataset === 'companies' ? 'points' : parcelMode} bounds={bounds} filters={filters} active={workspace === 'map' && mapDataset === 'properties'} boundaryRevision={boundaryRevision} onBoundaryStatusChange={setBoundaryStatus} userLocation={userLocation} addressLocation={addressLocation} onSelect={handleSelect} onHover={setHoveredKey} onBoundsChange={setBounds} onMapReady={setMap} onClusterClick={handleClusterClick} /></AsyncPanel>
           {isMobile ? <button className="mobile-search-trigger" onClick={() => setSearchOpen(true)}><Search size={17} />{mapDataset === 'companies' ? (lang === 'bg' ? 'Фирми' : 'Companies') : t('search.mobile')}<SlidersHorizontal size={16} />{mapDataset === 'properties' && activeCount > 0 && <span className="active-filter-dot" aria-label={t('filter.activeCount', { n: activeCount })}>{activeCount}</span>}</button> : sidebarCollapsed && <button ref={sidebarOpener} type="button" className="map-context map-panel-opener" onClick={openMapPanel} aria-expanded={false} aria-controls="map-sidebar"><PanelLeft size={17} aria-hidden="true" /><span>{mapDataset === 'companies' ? (lang === 'bg' ? 'Търсене на фирми' : 'Find companies') : (lang === 'bg' ? 'Търсене и филтри' : 'Search and filters')}</span>{(mapDataset === 'companies' ? Number(Boolean(businessMapQuery)) + Number(businessMapLevel !== 'all') : activeCount) > 0 && <span className="map-panel-filter-count">{mapDataset === 'companies' ? Number(Boolean(businessMapQuery)) + Number(businessMapLevel !== 'all') : activeCount}</span>}</button>}
-          <MapToolbar active={workspace === 'map'} onZoomIn={() => map?.zoomIn()} onZoomOut={() => map?.zoomOut()} onLocate={handleLocate} onReset={() => mapDataset === 'companies' ? applyBusinessMapQuery(businessMapQuery) : map?.flyTo(INITIAL_VIEW.center, INITIAL_VIEW.zoom)} baseLayer={baseLayer} onBaseLayerChange={setBaseLayer} parcelMode={parcelMode} onParcelModeChange={mapDataset === 'properties' ? changeParcelMode : undefined} />
-          {mapDataset === 'companies' ? <BusinessMapStatus total={businessViewport.total} loading={!map || businessViewport.isLoading} error={businessViewport.apiError} onEdit={editFilters} onRetry={businessViewport.refetch} /> : <MapLegend count={displayCount(total, lang)} empty={total === 0} loading={!map || isLoading} truncated={truncated} apiError={apiError} filterError={filterError} parcelMode={parcelMode} boundaryStatus={boundaryStatus} onZoomIn={() => map?.zoomIn()} activeCount={activeCount} onClear={clearFilters} onEdit={editFilters} onRetry={retryMapData} />}
+          <MapToolbar active={workspace === 'map'} onZoomIn={() => map?.zoomIn()} onZoomOut={() => map?.zoomOut()} onLocate={handleLocate} onReset={() => mapDataset === 'companies' ? applyBusinessMapQuery(businessMapQuery) : map?.flyTo(INITIAL_VIEW.center, INITIAL_VIEW.zoom)} baseLayer={baseLayer} onBaseLayerChange={changeBaseLayer} myPlotCount={myPlots.length} onOpenMyPlots={properties ? openMyPlots : undefined} parcelMode={parcelMode} onParcelModeChange={mapDataset === 'properties' ? changeParcelMode : undefined} />
+          {pickingPlots ? <div className="map-choice-bar" role="status"><span>{Number(bounds?.zoom) >= 16 ? (lang === 'bg' ? `Натисни имот, за да го добавиш или махнеш · избрани ${myPlots.length}` : `Press a plot to add or remove it · ${myPlots.length} chosen`) : (lang === 'bg' ? 'Приближи картата, за да видиш имотите' : 'Zoom in to see the plots')}</span><button type="button" onClick={() => setPicking(false)}>{lang === 'bg' ? 'Готово' : 'Done'}</button></div>
+            : hidingRest && <div className="map-choice-bar" role="status"><span>{lang === 'bg' ? 'Виждаш само твоите имоти' : 'Only your plots are shown'}</span><button type="button" onClick={() => setOnlyMine(false)}>{lang === 'bg' ? 'Покажи всички' : 'Show all'}</button></div>}
+          {hidingRest ? null : mapDataset === 'companies' ? <BusinessMapStatus total={businessViewport.total} loading={!map || businessViewport.isLoading} error={businessViewport.apiError} onEdit={editFilters} onRetry={businessViewport.refetch} /> : <MapLegend count={displayCount(total, lang)} empty={total === 0} loading={!map || isLoading} truncated={truncated} apiError={apiError} filterError={filterError} parcelMode={parcelMode} boundaryStatus={boundaryStatus} onZoomIn={() => map?.zoomIn()} activeCount={activeCount} onClear={clearFilters} onEdit={editFilters} onRetry={retryMapData} />}
         </div>
-        {!isMobile && selected && <aside className="workspace-details" aria-label={t('panel.title')}><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={20} className="animate-spin" />{t('panel.loading')}</div>}>{selected?.address_id ? <BusinessAddressDetails address={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} /> : <DetailsPanel onFindCompany={findCompany} closeOnEscape parcel={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} onBackToActivity={returnToDevelopment ? backToDevelopment : undefined} />}</AsyncPanel></aside>}
+        {!isMobile && selected && <aside className="workspace-details" aria-label={t('panel.title')}><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={20} className="animate-spin" />{t('panel.loading')}</div>}>{selected?.address_id ? <BusinessAddressDetails address={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} /> : <DetailsPanel onFindCompany={findCompany} inMyPlots={myPlots.some((plot) => plot.id === selected?.cadastral_id)} onToggleMyPlot={CITY.parcelId.test(selected?.cadastral_id || '') ? toggleMine : undefined} closeOnEscape parcel={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} onBackToActivity={returnToDevelopment ? backToDevelopment : undefined} />}</AsyncPanel></aside>}
       </main>}
       {isMobile && workspace === 'map' && <>
         <Sheet open={searchOpen} onOpenChange={setSearchOpen}><SheetContent ref={sidebarScroll} side="bottom" className="mobile-sidebar-sheet overflow-y-auto p-0" aria-describedby={undefined}
           onOpenAutoFocus={(event) => { if (pendingSearchReturn.current) event.preventDefault(); }}
           onCloseAutoFocus={(event) => { if (searchReturn.current || returningToSearch.current) event.preventDefault(); }}><SheetTitle className="sr-only">{t('search.mobile')}</SheetTitle>{sidebar}</SheetContent></Sheet>
         <Sheet open={Boolean(selected)} onOpenChange={(open) => { if (!open) handleCloseDetails(); }}><SheetContent side="bottom" className="mobile-details-sheet overflow-hidden p-0" aria-describedby={undefined}
-          onCloseAutoFocus={(event) => { if (returningToSearch.current) { event.preventDefault(); returningToSearch.current = false; } }}><SheetTitle className="sr-only">{t('panel.title')}</SheetTitle><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={20} className="animate-spin" />{t('panel.loading')}</div>}>{selected?.address_id ? <BusinessAddressDetails address={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} /> : <DetailsPanel onFindCompany={findCompany} parcel={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} onBackToActivity={returnToDevelopment ? backToDevelopment : undefined} />}</AsyncPanel></SheetContent></Sheet>
+          onCloseAutoFocus={(event) => { if (returningToSearch.current) { event.preventDefault(); returningToSearch.current = false; } }}><SheetTitle className="sr-only">{t('panel.title')}</SheetTitle><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={20} className="animate-spin" />{t('panel.loading')}</div>}>{selected?.address_id ? <BusinessAddressDetails address={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} /> : <DetailsPanel onFindCompany={findCompany} inMyPlots={myPlots.some((plot) => plot.id === selected?.cadastral_id)} onToggleMyPlot={CITY.parcelId.test(selected?.cadastral_id || '') ? toggleMine : undefined} parcel={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} onBackToActivity={returnToDevelopment ? backToDevelopment : undefined} />}</AsyncPanel></SheetContent></Sheet>
       </>}
     </div>
   );

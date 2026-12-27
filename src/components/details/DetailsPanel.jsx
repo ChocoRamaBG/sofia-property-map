@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy, FileText, Info, Link2, Loader2, MapPin, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy, FileText, Info, Link2, Loader2, MapPin, X, Star } from 'lucide-react';
 import { CITY } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
 import { displayDate, fieldLabel, fieldValue, REGISTER_COLORS } from '@/lib/registerUi';
 import { realEstateApi } from '@/api/realEstateApi';
 import CadastralSummary from '@/components/details/CadastralSummary';
+import '@/components/map/MyPlots.css';
 import DocumentCompanies from './DocumentCompanies';
 import DevelopmentTimeline from './DevelopmentTimeline';
 import DocumentTypeIcon from '@/components/DocumentTypeIcon';
@@ -124,7 +125,7 @@ function CertificateStatus({ documents, sources, lang, t, onOpenSource }) {
   </section>;
 }
 
-export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackToActivity, closeOnEscape = false, onFindCompany }) {
+export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackToActivity, closeOnEscape = false, onFindCompany, inMyPlots = false, onToggleMyPlot }) {
   const { t, lang } = useI18n();
   const [state, setState] = useState({ key: null, loading: false, data: null, error: null });
   const [copied, setCopied] = useState(false);
@@ -183,6 +184,7 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
         <div className="details-header-actions"><button type="button" onClick={copyId} aria-label={copied ? t('panel.copied') : t('panel.copyId')} title={copied ? t('panel.copied') : t('panel.copyId')}>{copied ? <Check size={17} className="text-emerald-700" /> : <Copy size={17} />}</button>{onClose && <button type="button" onClick={onClose} aria-label={t('panel.close')}><X size={19} /></button>}</div>
       </div>
       <div className="details-scroll" ref={scrollArea}>
+        {onToggleMyPlot && <button type="button" className="my-plot-add" aria-pressed={inMyPlots} onClick={() => onToggleMyPlot(key)}><Star size={16} fill={inMyPlots ? 'currentColor' : 'none'} aria-hidden="true" />{inMyPlots ? (lang === 'bg' ? 'В Моите имоти · премахни' : 'In My plots · remove') : (lang === 'bg' ? 'Добави в Моите имоти' : 'Add to My plots')}</button>}
         {(state.loading || state.key !== key || state.error) && <BoundaryDimensions parcel={parcel} currentKey={key} lang={lang} t={t} />}
         {state.loading || state.key !== key ? <div className="details-loading"><Loader2 size={24} className="animate-spin" /><span>{t('panel.loading')}</span></div> : state.error ? <div className="details-error" role="alert">{t('panel.loadError')}<p>{state.error}</p></div> : <>
           <ParcelCatalogueStatus status={plot.catalogue_status} source={plot.catalogue_source} lang={lang} />

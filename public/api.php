@@ -1527,10 +1527,10 @@ try {
     if (!city_is_default() && ($parcelCatalogue === null || $cadastre === null)) throw new FilterUnavailableException('The data for this city has not been published yet.');
     if ($filter !== null) validate_cadastre_filter_selection($cadastre, $filter);
     if ($filter !== null && $filter['exclude_types'] !== [] && $parcelCatalogue === null) throw new FilterUnavailableException('Excluding a document type requires the official parcel catalogue.');
-    if ($action === 'boundaries') {
+    if (in_array($action, ['boundaries', 'plots'], true)) {
         require_once __DIR__ . '/boundary-data.php';
         try {
-            respond(boundary_response($pdo, $registry, $cadastre, $filter));
+            respond($action === 'plots' ? boundary_plots($pdo, $registry) : boundary_response($pdo, $registry, $cadastre, $filter));
         } catch (InvalidArgumentException $error) {
             throw $error;
         } catch (Throwable $error) {

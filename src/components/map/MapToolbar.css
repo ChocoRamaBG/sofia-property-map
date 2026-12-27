@@ -15,3 +15,9 @@
 .map-display-actions > button { display:flex; align-items:center; gap:10px; min-height:44px; padding:8px; text-align:left; border-radius:7px; font-size:12px; }
 .map-display-actions > button:hover { background:#f1f6f2; }
 .map-display-menu button:focus-visible { outline:2px solid #1b715e; outline-offset:2px; }
+
+.map-toolbar > .map-side-button { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:56px; height:50px; margin-left:auto; padding:0; border:1px solid #d9e4df; border-radius:10px; background:#fff; box-shadow:0 2px 10px #173b3914; color:#24483f; }
+.map-side-button > span { font-size:10px; font-weight:650; line-height:1.2; }
+.map-side-button > b { position:absolute; top:-6px; left:-6px; display:grid; place-items:center; min-width:20px; height:20px; padding:0 5px; border-radius:10px; background:#e0146a; color:#fff; font-size:11px; }
+.map-side-button:hover { background:#f1f6f2; }
+.map-toolbar { align-items:flex-end; }

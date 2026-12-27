@@ -25,5 +25,6 @@ export const realEstateApi = {
     const params = propertyFilterParams(filters);
     return request('search', { ...(!params.search_terms && query ? { q: query } : {}), ...params }, signal);
   },
+  plotShapes: (ids, signal) => request('plots', { ids }, signal),
   plot: (id) => request('plot', { id }),
 };
