@@ -100,6 +100,15 @@ class MarketFeatureReaderTests(unittest.TestCase):
             row = copy.deepcopy(OFFER); row['asking_estimate']['evidence'].update(fields)
             with self.subTest(fields=fields): self.assertFalse(execute(row)['accepted'])
 
+    def test_difference_needs_enough_similar_listings(self):
+        code = r"""$source = file_get_contents($argv[1]); eval(substr($source, 5, strpos($source, "\ntry {") - 5));
+        $rows = json_decode($argv[2], true); uasort($rows, fn($a, $b) => market_discount_rank($b) <=> market_discount_rank($a)); echo json_encode(array_keys($rows));"""
+        rows = dict(one_peer=dict(below_median_pct=66, peer_count=1), above=dict(below_median_pct=-20, peer_count=12),
+                    unusual=dict(below_median_pct=70, peer_count=20), best=dict(below_median_pct=35, peer_count=9),
+                    good=dict(below_median_pct=22, peer_count=30))
+        result = subprocess.run([PHP, '-r', code, str(API), json.dumps(rows)], capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout), ['best', 'good', 'above', 'unusual', 'one_peer'])
+
     def test_reject_unknown_filter(self):
         self.assertFalse(execute(OFFER, {'furnishing': 'luxury'})['accepted'])
 

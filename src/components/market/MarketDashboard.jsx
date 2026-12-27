@@ -1,10 +1,11 @@
 import React, { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, Bell, BellOff, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, ExternalLink, Filter, Info, Layers3, List, Loader2, Map as MapIcon, MapPin, RefreshCw, Search, ShieldCheck, TrendingDown, X } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Bell, BellOff, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, ExternalLink, Filter, Info, Layers3, List, Loader2, Map as MapIcon, MapPin, RefreshCw, Search, ShieldCheck, TrendingDown, X } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { marketApi } from '@/api/marketApi';
 import ListingAttributes, { featureLabel, FEATURE_LABELS } from './ListingAttributes';
 import PurchaseCosts, { PurchaseCostProvider } from './PurchaseCosts';
 import './MarketDashboard.css';
+import './Offers.css';
 
 const OffersMap = lazy(() => import('./OffersMap'));
 
@@ -40,7 +41,7 @@ const TEXT = {
   noTop: ['Няма обяви с достатъчна извадка и избрания праг.', 'No listings meet the threshold with enough comparable peers.'],
   historicalOffer: ['Архивна обява', 'Historical listing'],
   newOffer: ['Нова обява', 'New listing'],
-  priceDrop: ['Намаление на цената', 'Price reduced'],
+  priceDrop: ['Намаление', 'Price reduced'],
   newlyEligible: ['Ново съвпадение', 'New match'],
   below: ['{n}% под медианата', '{n}% below median'],
   above: ['{n}% над медианата', '{n}% above median'],
@@ -88,7 +89,7 @@ const TEXT = {
   alertUpdate: ['Запази предпочитанията', 'Save preferences'],
   alertStop: ['Спри следенето', 'Stop watching'],
   alertSaved: ['Запазено. Следенето започва от следващата завършена снимка.', 'Saved. Watching starts with the next completed snapshot.'],
-  alertMin: ['Минимум под медианата', 'Minimum below median'],
+  alertMin: ['Под сходните обяви с поне', 'Below similar listings by at least'],
   alertHistorical: ['Архивните обяви не генерират нови известия. Можете да запазите предпочитанията си за бъдещи дневни снимки.', 'Historical listings do not generate new alerts. You can save preferences for future daily snapshots.'],
   alertBaseline: ['Първата дневна снимка или нов метод установяват отправна база. Известията започват при следващи нови обяви или промени.', 'The first daily snapshot or a new method sets a baseline. Alerts start with later new listings or changes.'],
   alertStale: ['Последната снимка е по-стара от 48 часа. Ще покажем нови известия след актуално завършено обновяване.', 'The latest snapshot is over 48 hours old. New alerts will appear after a fresh completed update.'],
@@ -286,43 +287,69 @@ function ListingAnalysis({ offer }) {
   if (analysis.completion_stage !== 'unknown') facts.push(['completion', analysis.completion_stage === 'planned' ? 'completionPlanned' : 'completionCompleted']);
   if (analysis.condition !== 'unknown') facts.push(['condition', analysis.condition === 'renovated' ? 'conditionRenovated' : 'conditionNeedsRenovation']);
   if (analysis.area_basis !== 'unknown') facts.push(['areaBasis', { net: 'areaNet', gross: 'areaGross', terrace_included: 'areaTerrace' }[analysis.area_basis]]);
-  const risks = { share_sale: 'riskShare', auction: 'riskAuction', tenanted: 'riskTenanted', nonresidential: 'riskNonresidential', mandatory_extra_cost: 'riskExtra' };
   return <div className="market-listing-analysis">
-    {analysis.risk_flags?.length > 0 && <div className="market-risk-flags">{analysis.risk_flags.filter((key) => risks[key]).map((key) => <span key={key}><Info size={12} />{tr(risks[key])}</span>)}</div>}
     <details><summary>{tr('analysisTitle')}<ChevronDown size={13} /></summary><dl>{facts.map(([label, value]) => <div key={label}><dt>{tr(label)}</dt><dd>{tr(value)}</dd></div>)}</dl><p>{analysis.description_analyzed ? tr('analysisChecked', { date: formatDate(analysis.checked_at, lang) }) : tr('analysisPartial')}</p></details>
   </div>;
 }
 
-function OfferCard({ offer, mode, onShowLocation }) {
+/** One line that answers "is this price high or low?". */
+function PriceVerdict({ offer }) {
   const { lang, tr } = useText();
   const comparison = offer.comparison || {};
   const discount = numeric(comparison.below_median_pct);
-  const unusual = discount !== null && discount >= 60;
+  if (discount === null || (comparison.peer_count || 0) < 8) return <p className="offer-verdict is-none">{lang === 'bg' ? 'Няма достатъчно сходни обяви за сравнение' : 'Not enough similar listings to compare'}</p>;
+  if (discount >= 60) return <p className="offer-verdict is-review"><Info size={15} aria-hidden="true" />{tr('review')}</p>;
+  const value = formatNumber(Math.abs(discount), lang, 0);
+  const state = discount >= 3 ? 'below' : discount <= -3 ? 'above' : 'near';
+  return <p className={`offer-verdict is-${state}`}>{state === 'below' && <ArrowDownRight size={16} aria-hidden="true" />}{state === 'below' ? (lang === 'bg' ? `${value}% под сходните обяви` : `${value}% below similar listings`) : state === 'above' ? (lang === 'bg' ? `${value}% над сходните обяви` : `${value}% above similar listings`) : (lang === 'bg' ? 'Близо до сходните обяви' : 'Close to similar listings')}</p>;
+}
+
+function OfferCard({ offer, mode, onShowLocation }) {
+  const { lang, tr } = useText();
+  const [open, setOpen] = useState(false);
+  const bg = lang === 'bg';
+  const comparison = offer.comparison || {};
   const historical = mode === 'historical_bootstrap' || offer.historical;
   const link = safeOfferUrl(offer.url);
   const change = offer.change?.kind;
   const quotedUnitPrice = numeric(offer.quoted_eur_per_sqm);
+  const priced = numeric(offer.price_eur) !== null;
+  const drop = change === 'price_drop' ? numeric(offer.change?.price_drop_pct) : null;
+  const badge = historical ? tr('historicalOffer') : change === 'price_drop' ? `${tr('priceDrop')}${drop ? ` · −${formatNumber(drop, lang, 0)}%` : ''}` : change === 'new' ? tr('newOffer') : change === 'became_eligible' ? tr('newlyEligible') : null;
   const sellerEvidence = tr(offer.seller_evidence === 'agency_profile' ? 'sellerAgencyEvidence' : offer.seller_evidence === 'explicit_private_claim' ? 'sellerPrivateEvidence' : offer.seller_evidence === 'conflicting_signals' ? 'sellerConflicting' : 'sellerUnknown');
-  return <article className={`market-offer-card${comparison.eligible ? ' is-comparable-deal' : ''}`}>
-    <div className="market-offer-top"><span className="market-offer-type">{typeText(offer.type_bg, lang) || tr('unknown')}</span>{historical ? <span className="market-status-badge is-historical"><Clock3 size={11} />{tr('historicalOffer')}</span> : ['new', 'price_drop', 'became_eligible'].includes(change) ? <span className="market-status-badge">{change === 'price_drop' ? <TrendingDown size={11} /> : <Check size={11} />}{tr(change === 'price_drop' ? 'priceDrop' : change === 'new' ? 'newOffer' : 'newlyEligible')}</span> : null}</div>
-    <h3><MapPin size={15} />{offer.neighborhood_bg || tr('unknown')}</h3>
-    <div className="market-seller-row"><span className={`market-seller-badge is-${offer.seller_type || 'unknown'}`} title={`${sellerEvidence}${offer.seller_checked_at ? ` · ${formatDate(offer.seller_checked_at, lang)}` : ''}`}>{sellerText(offer.seller_type, tr)}</span></div>
-    {offer.address_bg && <p className="market-offer-address">{offer.address_bg}</p>}
-    {offer.location && <p className="market-offer-reference"><MapPin size={11} /><span>{precisionText(offer.location.precision, tr)} · {offer.location.label_bg}</span></p>}
-    <dl className="market-offer-facts"><div><dt>{tr('area')}</dt><dd>{formatNumber(offer.area_sqm, lang, 1)} {tr('sqm')}</dd></div>{offer.floor_bg && <div><dt>{tr('floor')}</dt><dd>{offer.floor_bg}</dd></div>}<div className="market-construction-fact"><dt>{tr('year')}</dt><dd>{constructionText(offer.construction_label_bg, lang) || offer.construction_year || tr('unknown')}</dd></div></dl>
-    <div className="market-offer-price"><strong>{formatNumber(offer.price_eur, lang)}{numeric(offer.price_eur) !== null && <span> €</span>}</strong><span>{formatNumber(quotedUnitPrice ?? offer.eur_per_sqm, lang, quotedUnitPrice === null ? 0 : 2)} {tr('unit')}</span></div>
-    {offer.price_total_derived === true && <p className="market-price-derived"><Info size={11} />{tr('derivedTotal')}</p>}
-    <p className={`market-offer-vat${offer.vat_basis === 'unknown' ? ' is-unknown' : ''}`}>{offer.vat_basis === 'unknown' && <Info size={11} />}{vatText(offer.vat_basis, tr)}</p>
-    <PurchaseCosts offer={offer} lang={lang} />
-    <ListingAttributes offer={offer} lang={lang} />
-    <ListingAnalysis offer={offer} />
-    <div className={`market-offer-comparison${unusual ? ' needs-review' : ''}`}>
-      {discount !== null && (comparison.peer_count || 0) >= 8 ? <><strong>{discount > 0 ? <ArrowDownRight size={17} /> : <BarChart3 size={17} />}{discount > 0 ? tr('below', { n: formatNumber(discount, lang, 1) }) : discount < 0 ? tr('above', { n: formatNumber(Math.abs(discount), lang, 1) }) : tr('nearMedian')}</strong><span>{tr('peers', { n: comparison.peer_count })} · {formatNumber(comparison.median_eur_per_sqm, lang)} {tr('unit')}</span>{offer.vat_basis === 'unknown' && <em>{tr('comparisonVatUnknown')}</em>}{unusual && <em><Info size={12} />{tr('review')}</em>}</> : <span>{tr('noComparison')}</span>}
+  const year = offer.construction_year ? (offer.construction_year >= new Date().getFullYear() && (offer.analysis?.completion_stage === 'planned' || offer.property_features?.year_basis === 'planned') ? (bg ? `строеж до ${offer.construction_year}` : `due ${offer.construction_year}`) : (bg ? `${offer.construction_year} г.` : `built ${offer.construction_year}`)) : null;
+  const facts = [numeric(offer.area_sqm) !== null && `${formatNumber(offer.area_sqm, lang, 0)} ${tr('sqm')}`, offer.floor_bg && (/^\d/.test(offer.floor_bg) ? `${bg ? 'ет.' : 'floor'} ${offer.floor_bg}` : offer.floor_bg), year].filter(Boolean);
+  const risks = { share_sale: 'riskShare', auction: 'riskAuction', tenanted: 'riskTenanted', nonresidential: 'riskNonresidential', mandatory_extra_cost: 'riskExtra' };
+  const riskFlags = (offer.analysis?.risk_flags || []).filter((key) => risks[key]);
+  return <article className="offer-card">
+    <div className="offer-card-price"><strong>{priced ? `${formatNumber(offer.price_eur, lang)} €` : (bg ? 'Цена при запитване' : 'Price on request')}</strong>{badge && <span className={`offer-badge${historical ? ' is-historical' : ''}`}>{badge}</span>}</div>
+    {priced && <p className="offer-card-unit">{formatNumber(quotedUnitPrice ?? offer.eur_per_sqm, lang)} {tr('unit')} · {offer.vat_basis === 'included' ? (bg ? 'с ДДС / не се начислява' : 'VAT included / not charged') : vatText(offer.vat_basis, tr).replace(/^./, (letter) => bg && offer.vat_basis === 'excluded' ? letter.toLocaleLowerCase('bg') : letter)}</p>}
+    <h3>{typeText(offer.type_bg, lang)?.toLocaleLowerCase(bg ? 'bg' : 'en') || tr('unknown')} · {offer.neighborhood_bg || tr('unknown')}</h3>
+    <p className="offer-card-facts">{facts.join(' · ')}</p>
+    {(offer.address_bg || offer.location?.precision === 'street') && <p className="offer-card-address">{offer.address_bg || offer.location.label_bg}</p>}
+    <PriceVerdict offer={offer} />
+    {riskFlags.length > 0 && <ul className="offer-card-risks">{riskFlags.map((key) => <li key={key}><Info size={13} aria-hidden="true" />{tr(risks[key])}</li>)}</ul>}
+    <div className="offer-card-actions">
+      {link && <a href={link} target="_blank" rel="noreferrer">{bg ? 'Виж обявата' : 'View listing'}<ArrowUpRight size={16} aria-hidden="true" /><span className="sr-only">{bg ? ' в imot.bg, нов прозорец' : ' on imot.bg, new window'}</span></a>}
+      {offer.location && onShowLocation && <button type="button" className="market-offer-map-action" data-offer-id={offer.id} onClick={(event) => onShowLocation(offer.location, event.currentTarget, offer.id)}><MapIcon size={16} aria-hidden="true" />{bg ? 'На картата' : 'On the map'}</button>}
     </div>
-    {offer.asking_estimate && <AskingEstimate estimate={offer.asking_estimate} />}
-    <p className="market-offer-date">{offer.last_modified_at ? tr('updated', { date: formatDate(offer.last_modified_at, lang) }) : tr('observed', { date: formatDate(offer.observed_at, lang) })}</p>
-    {offer.location && onShowLocation && <button type="button" className="market-offer-map-action" data-offer-id={offer.id} onClick={(event) => onShowLocation(offer.location, event.currentTarget, offer.id)}><MapIcon size={14} />{tr('showAreaOnMap')}</button>}
-    {link && <a className="market-offer-link" href={link} target="_blank" rel="noreferrer">{tr('source')}<ArrowUpRight size={16} /></a>}
+    <details className="offer-card-more" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>{bg ? 'Разходи и подробности' : 'Costs and details'}<ChevronDown size={16} aria-hidden="true" /></summary>
+      {open && <div>
+        <PurchaseCosts offer={offer} lang={lang} />
+        {(comparison.peer_count || 0) >= 8 && <p>{tr('peers', { n: comparison.peer_count })}: {formatNumber(comparison.median_eur_per_sqm, lang)} {tr('unit')}.{offer.vat_basis === 'unknown' && ` ${tr('comparisonVatUnknown')}.`}</p>}
+        {offer.asking_estimate && <AskingEstimate estimate={offer.asking_estimate} />}
+        <ListingAttributes offer={offer} lang={lang} />
+        <ListingAnalysis offer={offer} />
+        <dl className="offer-card-source">
+          <div><dt>{tr('seller')}</dt><dd>{sellerText(offer.seller_type, tr)}<small>{sellerEvidence}</small></dd></div>
+          {offer.construction_label_bg && <div><dt>{tr('year')}</dt><dd>{constructionText(offer.construction_label_bg, lang)}</dd></div>}
+          {offer.location && <div><dt>{tr('precision')}</dt><dd>{precisionText(offer.location.precision, tr)} · {offer.location.label_bg}</dd></div>}
+          <div><dt>{bg ? 'Данни от' : 'Data from'}</dt><dd>{formatDate(offer.last_modified_at || offer.observed_at, lang)}</dd></div>
+        </dl>
+        {offer.price_total_derived === true && <p>{tr('derivedTotal')}</p>}
+      </div>}
+    </details>
   </article>;
 }
 
@@ -415,7 +442,7 @@ function AlertPanel({ summary, onCountChange }) {
     {saved && <p className="market-inline-note" role="status"><Check size={14} />{tr('alertSaved')}</p>}
     {suppressed ? <p className="market-inline-note"><Info size={14} />{tr(historical ? 'alertHistorical' : firstBaseline ? 'alertBaseline' : 'alertStale')}</p> : candidatesLoading ? <p className="market-inline-note" role="status"><Loader2 size={14} className="animate-spin" />{tr('alertLoading')}</p> : candidatesError ? <div className="market-inline-note is-warning" role="status"><Info size={14} /><span>{tr('alertError')} <button className="market-alert-retry" type="button" onClick={() => setCandidateRevision((n) => n + 1)}>{tr('retry')}</button></span></div> : preferences.enabled && unseen.length === 0 ? <p className="market-inline-note">{tr('alertEmpty')}</p> : null}
     <p className="market-inline-note">{tr(preferences.includeUnknownVat ? 'alertVatHelpOpted' : 'alertVatHelp')}</p>
-    {expanded && candidatesReady && unseen.length > 0 && <div className="market-alert-matches"><div className="market-alert-matches-heading"><strong>{tr('alertNewCount', { n: unseen.length })}</strong><button type="button" onClick={markSeen}>{tr('alertMarkSeen')}<Check size={14} /></button></div><div className="market-offer-grid">{unseen.slice((Math.min(alertPage, Math.ceil(unseen.length / 6)) - 1) * 6, Math.min(alertPage, Math.ceil(unseen.length / 6)) * 6).map((offer) => <OfferCard key={offer.id} offer={offer} mode={summary.mode} />)}</div><Pagination page={Math.min(alertPage, Math.ceil(unseen.length / 6))} pages={Math.ceil(unseen.length / 6)} onPage={setAlertPage} /></div>}
+    {expanded && candidatesReady && unseen.length > 0 && <div className="market-alert-matches"><div className="market-alert-matches-heading"><strong>{tr('alertNewCount', { n: unseen.length })}</strong><button type="button" onClick={markSeen}>{tr('alertMarkSeen')}<Check size={14} /></button></div><div className="offer-grid">{unseen.slice((Math.min(alertPage, Math.ceil(unseen.length / 6)) - 1) * 6, Math.min(alertPage, Math.ceil(unseen.length / 6)) * 6).map((offer) => <OfferCard key={offer.id} offer={offer} mode={summary.mode} />)}</div><Pagination page={Math.min(alertPage, Math.ceil(unseen.length / 6))} pages={Math.ceil(unseen.length / 6)} onPage={setAlertPage} /></div>}
   </section>;
 }
 
@@ -435,7 +462,7 @@ function NeighborhoodTable({ summary, onSelect }) {
   const visible = rows.slice((currentPage - 1) * 12, currentPage * 12);
   const maxMedian = Math.max(1, ...rows.map((row) => numeric(headlineMetric(row).median_eur_per_sqm) || 0));
   return <section className="market-section market-neighborhood-section" aria-labelledby="market-neighborhood-title">
-    <div className="market-section-heading"><div><div className="market-eyebrow">SOFIA · {tr('neighborhoods')}</div><h2 id="market-neighborhood-title">{tr('tableTitle')}</h2><p>{tr('tableHelp')}</p></div><div className="market-table-controls"><label className="market-search-field"><Search size={16} /><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder={tr('searchNeighborhood')} aria-label={tr('searchNeighborhood')} /></label><select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }} aria-label={tr('order')}><option value="count">{tr('orderCount')}</option><option value="median">{tr('orderMedian')}</option><option value="mean">{tr('orderMean')}</option><option value="name">{tr('orderName')}</option></select></div></div>
+    <div className="market-section-heading"><div><h2 id="market-neighborhood-title">{tr('tableTitle')}</h2><p>{tr('tableHelp')}</p></div><div className="market-table-controls"><label className="market-search-field"><Search size={16} /><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder={tr('searchNeighborhood')} aria-label={tr('searchNeighborhood')} /></label><select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }} aria-label={tr('order')}><option value="count">{tr('orderCount')}</option><option value="median">{tr('orderMedian')}</option><option value="mean">{tr('orderMean')}</option><option value="name">{tr('orderName')}</option></select></div></div>
     <div className="market-table-wrap"><table className="market-neighborhood-table"><thead><tr><th scope="col">{tr('neighborhood')}</th><th scope="col">{tr('count')}</th><th scope="col">{tr('sample')}</th><th scope="col">{tr('mean')}</th><th scope="col">{tr('medianColumn')}</th><th scope="col">{tr('medianPrice')}</th></tr></thead><tbody>{visible.map((row) => { const metric = headlineMetric(row); return <tr key={row.key}><th scope="row"><button type="button" onClick={() => onSelect(row.key)} aria-label={tr('viewNeighborhood', { name: row.label_bg })}>{row.label_bg}<ArrowUpRight size={13} /></button></th><td>{formatNumber(row.count, lang)}</td><td>{formatNumber(metric.priced_count, lang)}{metric.vat_basis === 'unknown' && <small>{tr('vatUnknown')}</small>}{metric.priced_count < 8 && <small>{tr('smallSample')}</small>}</td><td>{formatNumber(metric.mean_eur_per_sqm, lang)}</td><td className="market-median-cell"><strong>{formatNumber(metric.median_eur_per_sqm, lang)}</strong><span className="market-price-bar" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, (numeric(metric.median_eur_per_sqm) || 0) / maxMedian * 100))}%` }} /></span></td><td>{formatNumber(metric.median_price_eur, lang)}{numeric(metric.median_price_eur) !== null && ' €'}</td></tr>; })}</tbody></table>{visible.length === 0 && <p className="market-empty">{tr('emptyNeighborhoods')}</p>}</div>
     <div className="market-table-footer"><span>{tr('tableRange', { from: rows.length ? (currentPage - 1) * 12 + 1 : 0, to: Math.min(currentPage * 12, rows.length), total: rows.length })}</span><Pagination page={currentPage} pages={pages} onPage={setPage} /></div>
   </section>;
@@ -452,6 +479,7 @@ function MarketListings({ summary, sectionRef, externalSelection, active = true 
   const [mapVisited, setMapVisited] = useState(false);
   const [targetedFocus, setTargetedFocus] = useState(null);
   const [referenceLabel, setReferenceLabel] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
   const [state, setState] = useState({ loading: true, error: false, data: null });
   const focusSequence = useRef(0);
   const mapSectionRef = useRef(null);
@@ -491,14 +519,22 @@ function MarketListings({ summary, sectionRef, externalSelection, active = true 
     const frame = window.requestAnimationFrame(() => mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     return () => window.cancelAnimationFrame(frame);
   }, [active, targetedFocus, view]);
-  function update(key, value) { setDraft((previous) => ({ ...previous, [key]: value })); setRangeError(false); }
-  function apply(event) {
-    event.preventDefault();
+  const typing = useRef(0);
+  useEffect(() => () => window.clearTimeout(typing.current), []);
+  function commit(next) {
+    window.clearTimeout(typing.current);
     for (const [min, max] of [['min_area', 'max_area'], ['min_price', 'max_price']]) {
-      if ((draft[min] !== '' && (!Number.isFinite(Number(draft[min])) || Number(draft[min]) < 0)) || (draft[max] !== '' && (!Number.isFinite(Number(draft[max])) || Number(draft[max]) < 0)) || (draft[min] !== '' && draft[max] !== '' && Number(draft[min]) > Number(draft[max]))) { setRangeError(true); return; }
+      if ([min, max].some((key) => next[key] !== '' && (!Number.isFinite(Number(next[key])) || Number(next[key]) < 0)) || (next[min] !== '' && next[max] !== '' && Number(next[min]) > Number(next[max]))) { setRangeError(true); return; }
     }
-    setFilters({ ...draft }); setPage(1); setRangeError(false); setTargetedFocus(null); listReturn.current = null;
+    setRangeError(false); setFilters({ ...next }); setPage(1); setTargetedFocus(null); listReturn.current = null;
   }
+  /** A choice applies at once; a typed number applies after a short pause. */
+  function update(key, value, wait = false) {
+    const next = { ...draft, [key]: value };
+    setDraft(next); window.clearTimeout(typing.current);
+    if (wait) typing.current = window.setTimeout(() => commit(next), 700); else commit(next);
+  }
+  function clearAll() { const next = { ...EMPTY_FILTERS, sort: filters.sort }; setDraft(next); setReferenceLabel(''); commit(next); }
   function showLocation(location, button, offerId) {
     const workspace = sectionRef.current?.closest('.market-workspace');
     listReturn.current = { scrollTop: workspace?.scrollTop || 0, button, offerId };
@@ -517,38 +553,61 @@ function MarketListings({ summary, sectionRef, externalSelection, active = true 
     setReferenceLabel(''); setPage(1); setTargetedFocus(null); listReturn.current = null;
   }
   function clearApplied(key) {
+    window.clearTimeout(typing.current);
     setFilters((previous) => ({ ...previous, [key]: EMPTY_FILTERS[key] }));
     setDraft((previous) => ({ ...previous, [key]: EMPTY_FILTERS[key] }));
     setPage(1); setRangeError(false); setTargetedFocus(null); listReturn.current = null;
   }
-  const advancedKeys = ['min_area', 'max_area', 'min_price', 'max_price', 'vat', 'precision', 'change', 'construction_type', 'furnishing', 'elevator'];
-  const advancedCount = advancedKeys.filter((key) => draft[key] !== '').length;
-  const pendingChanges = JSON.stringify(draft) !== JSON.stringify(filters);
+  // Shown in the bar itself, so they need no separate chip.
+  const barKeys = ['neighborhood', 'type', 'max_price', 'min_area', 'sort', 'location_key'];
   const filterLabels = {
     neighborhood: options.neighborhoods?.find((item) => item.key === filters.neighborhood)?.label_bg || filters.neighborhood,
     type: typeText(options.types?.find((item) => item.key === filters.type)?.label_bg || filters.type, lang),
     vat: vatText(filters.vat, tr), seller: sellerText(filters.seller, tr), precision: precisionText(filters.precision, tr),
     construction_type: featureLabel('construction_type', filters.construction_type, lang), furnishing: featureLabel('furnishing', filters.furnishing, lang), elevator: featureLabel('elevator', filters.elevator, lang),
-    min_discount: `${tr('minDiscount')}: ${filters.min_discount}%`, min_area: `${tr('minArea')}: ${filters.min_area}`, max_area: `${tr('maxArea')}: ${filters.max_area}`,
+    min_discount: lang === 'bg' ? `Поне ${filters.min_discount}% под сходните` : `At least ${filters.min_discount}% below similar`, min_area: `${tr('minArea')}: ${filters.min_area}`, max_area: `${tr('maxArea')}: ${filters.max_area}`,
     min_price: `${tr('minPrice')}: ${filters.min_price}`, max_price: `${tr('maxPrice')}: ${filters.max_price}`, deals_only: tr('onlyDeals'),
     change: tr({ new: 'newOffer', price_drop: 'priceDrop', became_eligible: 'newlyEligible' }[filters.change] || 'anyChange'),
-    sort: `${tr('order')}: ${tr({ discount: 'sortDiscount', eur_per_sqm: 'sortUnit', price: 'sortPrice', newest: 'sortNewest' }[filters.sort])}`,
   };
-  const appliedKeys = Object.keys(filterLabels).filter((key) => filters[key] !== EMPTY_FILTERS[key] && filters[key] !== '');
+  const hiddenKeys = Object.keys(filterLabels).filter((key) => !barKeys.includes(key) && filters[key] !== EMPTY_FILTERS[key] && filters[key] !== '');
+  const anyFilter = hiddenKeys.length > 0 || barKeys.some((key) => key !== 'sort' && filters[key] !== EMPTY_FILTERS[key]);
   const items = Array.isArray(state.data?.items) ? state.data.items : [];
-  return <section className="market-section market-listings-section" ref={sectionRef} aria-labelledby="market-listings-title">
-    <div className="market-section-heading"><div><h2 id="market-listings-title" tabIndex={-1}>{tr('listingsTitle')}</h2><p>{tr('listingsHelp')}</p></div><div className="market-view-toggle" role="group" aria-label={tr('viewMode')}><button type="button" aria-pressed={view === 'list'} onClick={showList}><List size={15} />{tr('listView')}</button><button type="button" aria-pressed={view === 'map'} onClick={() => { setMapVisited(true); setView('map'); }}><MapIcon size={15} />{tr('offersMap')}</button></div></div>
-    <form className="market-filter-form" onSubmit={apply}>
-      <div className="market-filter-grid market-common-filters"><label><span>{tr('neighborhood')}</span><select value={draft.neighborhood} onChange={(event) => update('neighborhood', event.target.value)}><option value="">{tr('anyNeighborhood')}</option>{(options.neighborhoods || []).map((item) => <option value={item.key} key={item.key}>{item.label_bg} ({item.count})</option>)}</select></label><label><span>{tr('type')}</span><select value={draft.type} onChange={(event) => update('type', event.target.value)}><option value="">{tr('anyType')}</option>{(options.types || []).map((item) => <option value={item.key} key={item.key}>{typeText(item.label_bg, lang)} ({item.count})</option>)}</select></label><label><span>{tr('seller')}</span><select value={draft.seller} onChange={(event) => update('seller', event.target.value)}><option value="">{tr('anySeller')}</option>{['agency', 'private', 'unknown'].map((key) => <option key={key} value={key}>{sellerText(key, tr)}</option>)}</select></label><label><span>{tr('minDiscount')}</span><select value={draft.min_discount} onChange={(event) => update('min_discount', event.target.value)}><option value="">{tr('discountNone')}</option>{[10, 20, 25, 30, 40, 50].map((n) => <option key={n} value={n}>{n}%</option>)}</select></label></div>
-      {appliedKeys.length > 0 && <div className="market-applied-filters" aria-label={lang === 'bg' ? 'Приложени филтри' : 'Applied filters'}>{appliedKeys.map((key) => <button type="button" key={key} onClick={() => clearApplied(key)} aria-label={`${lang === 'bg' ? 'Премахни' : 'Remove'}: ${filterLabels[key]}`}><span>{filterLabels[key]}</span><X size={13} aria-hidden="true" /></button>)}</div>}
-      {filters.location_key && <div className="market-reference-filter"><MapPin size={13} /><span>{tr('referenceFilter', { name: referenceLabel || filters.location_key })}</span><button type="button" onClick={clearReference} aria-label={tr('clearReference')}><X size={14} /></button></div>}
-      <div className="market-filter-second-row"><label className="market-checkbox"><input type="checkbox" checked={draft.deals_only} onChange={(event) => update('deals_only', event.target.checked)} /><span>{tr('onlyDeals')}</span></label><label className="market-sort-field"><span>{tr('order')}</span><select value={draft.sort} onChange={(event) => update('sort', event.target.value)}><option value="discount">{tr('sortDiscount')}</option><option value="eur_per_sqm">{tr('sortUnit')}</option><option value="price">{tr('sortPrice')}</option><option value="newest">{tr('sortNewest')}</option></select></label></div>
-      <details className="market-more-filters"><summary><Filter size={14} /><span>{lang === 'bg' ? 'Още филтри: цена, площ, ДДС и местоположение' : 'More filters: price, area, VAT and location'}</span>{advancedCount > 0 && <b>{advancedCount}</b>}<ChevronDown size={14} /></summary><div className="market-filter-grid is-advanced">{['construction_type', 'furnishing', 'elevator'].map((field) => <label key={field}><span>{({ construction_type: ['Конструкция', 'Construction'], furnishing: ['Обзавеждане', 'Furnishing'], elevator: ['Асансьор', 'Lift'] }[field])[lang === 'bg' ? 0 : 1]}</span><select value={draft[field]} onChange={(event) => update(field, event.target.value)}><option value="">{lang === 'bg' ? 'Всички' : 'All'}</option>{Object.keys(FEATURE_LABELS[field]).map((key) => <option key={key} value={key}>{featureLabel(field, key, lang)}</option>)}</select></label>)}{['min_area', 'max_area', 'min_price', 'max_price'].map((key) => <label key={key}><span>{tr({ min_area: 'minArea', max_area: 'maxArea', min_price: 'minPrice', max_price: 'maxPrice' }[key])}</span><input type="number" min="0" max={key.endsWith('area') ? 100000 : 10000000000} step="any" inputMode="decimal" value={draft[key]} onChange={(event) => update(key, event.target.value)} placeholder="—" /></label>)}<label><span>{tr('vat')}</span><select value={draft.vat} onChange={(event) => update('vat', event.target.value)}><option value="">{tr('anyVat')}</option>{(options.vat_bases || []).map((item) => <option value={item.key} key={item.key}>{vatText(item.key, tr)} ({item.count})</option>)}</select></label><label><span>{tr('precision')}</span><select value={draft.precision} onChange={(event) => update('precision', event.target.value)}><option value="">{tr('anyPrecision')}</option>{['street', 'neighborhood', 'unknown'].map((key) => <option key={key} value={key}>{precisionText(key, tr)}</option>)}</select></label><label><span>{tr('change')}</span><select value={draft.change} onChange={(event) => update('change', event.target.value)}><option value="">{tr('anyChange')}</option>{[['new', 'newOffer'], ['price_drop', 'priceDrop'], ['became_eligible', 'newlyEligible']].map(([value, key]) => <option key={value} value={value}>{tr(key)}</option>)}</select></label></div></details>
-      {rangeError && <p className="market-inline-note is-warning" role="alert">{tr('rangeError')}</p>}
-      {pendingChanges && <p className="market-pending-filters" role="status">{lang === 'bg' ? 'Има неприложени промени. Натиснете „Покажи обявите“.' : 'There are unapplied changes. Select “Show listings”.'}</p>}
-      <div className="market-filter-actions"><button className="market-button is-primary" type="submit"><Search size={15} />{tr('apply')}</button><button className="market-button is-quiet" type="button" onClick={() => { setDraft({ ...EMPTY_FILTERS }); setFilters({ ...EMPTY_FILTERS }); setPage(1); setRangeError(false); setReferenceLabel(''); setTargetedFocus(null); listReturn.current = null; }}><X size={14} />{tr('reset')}</button>{view === 'list' && !state.loading && !state.error && <span className="market-result-count" aria-live="polite">{tr('resultCount', { n: formatNumber(state.data?.total, lang) })}</span>}</div>
+  const bg = lang === 'bg';
+  const select = (key, label, choices, any) => <label key={key} className="offers-field"><span>{label}</span><select value={draft[key]} onChange={(event) => update(key, event.target.value)}><option value="">{any}</option>{choices.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>;
+  const number = (key, label) => <label key={key} className={`offers-field${barKeys.includes(key) ? ' is-secondary' : ''}`}><span>{label}</span><input type="number" min="0" max={key.endsWith('area') ? 100000 : 10000000000} step="any" inputMode="decimal" value={draft[key]} aria-invalid={rangeError || undefined} onChange={(event) => update(key, event.target.value, true)} placeholder="—" /></label>;
+  const all = bg ? 'Всички' : 'All';
+  return <section className="offers-section" ref={sectionRef} aria-labelledby="market-listings-title">
+    <form className="offers-filters" onSubmit={(event) => { event.preventDefault(); commit(draft); }} aria-label={bg ? 'Филтри за обявите' : 'Listing filters'}>
+      <div className={`offers-filter-bar${moreOpen ? ' is-open' : ''}`}>
+        {select('neighborhood', tr('neighborhood'), (options.neighborhoods || []).map((item) => [item.key, `${item.label_bg} (${item.count})`]), all)}
+        {select('type', bg ? 'Стаи' : 'Rooms', (options.types || []).map((item) => [item.key, typeText(item.label_bg, lang).toLocaleLowerCase(bg ? 'bg' : 'en')]), all)}
+        {number('max_price', bg ? 'Цена до, €' : 'Price up to, €')}
+        {number('min_area', bg ? 'Площ от, м²' : 'Area from, m²')}
+        <button type="button" className="offers-more-button" aria-expanded={moreOpen} aria-controls="offers-more-filters" onClick={() => setMoreOpen(!moreOpen)}><Filter size={16} aria-hidden="true" />{bg ? 'Още филтри' : 'More filters'}{hiddenKeys.length > 0 && <b>{hiddenKeys.length}</b>}<ChevronDown size={15} aria-hidden="true" /></button>
+      </div>
+      <div className="offers-filter-more" id="offers-more-filters" hidden={!moreOpen}>
+        {select('min_discount', bg ? 'Под сходните обяви' : 'Below similar listings', [10, 20, 30, 40].map((n) => [String(n), bg ? `с поне ${n}%` : `by at least ${n}%`]), bg ? 'Без значение' : 'Any')}
+        {number('min_price', bg ? 'Цена от, €' : 'Price from, €')}
+        {number('max_area', bg ? 'Площ до, м²' : 'Area up to, m²')}
+        {select('change', bg ? 'Ново' : 'What’s new', [['new', tr('newOffer')], ['price_drop', tr('priceDrop')], ['became_eligible', tr('newlyEligible')]], all)}
+        {select('seller', tr('seller'), ['agency', 'private', 'unknown'].map((key) => [key, sellerText(key, tr)]), all)}
+        {select('vat', tr('vat'), (options.vat_bases || []).map((item) => [item.key, vatText(item.key, tr)]), all)}
+        {[['construction_type', bg ? 'Конструкция' : 'Construction'], ['furnishing', bg ? 'Обзавеждане' : 'Furnishing'], ['elevator', bg ? 'Асансьор' : 'Lift']].map(([field, label]) => select(field, label, Object.keys(FEATURE_LABELS[field]).map((key) => [key, featureLabel(field, key, lang)]), all))}
+        {select('precision', tr('precision'), ['street', 'neighborhood', 'unknown'].map((key) => [key, precisionText(key, tr)]), all)}
+      </div>
+      {rangeError && <p className="offers-range-error" role="alert">{tr('rangeError')}</p>}
     </form>
-    <div hidden={view !== 'list'} className="market-listings-results" aria-live="polite" aria-busy={view === 'list' && state.loading}>{state.loading ? <div className="market-loading is-inline"><Loader2 size={21} className="animate-spin" /><span>{tr('listingsLoading')}</span></div> : state.error ? <div className="market-empty" role="alert"><p>{tr('listingsError')}</p><button className="market-button" type="button" onClick={() => setRevision((n) => n + 1)}><RefreshCw size={15} />{tr('retry')}</button></div> : items.length === 0 ? <p className="market-empty">{tr('emptyListings')}</p> : <><div className="market-offer-grid">{items.map((offer) => <OfferCard key={offer.id} offer={offer} mode={state.data?.mode || summary.mode} onShowLocation={showLocation} />)}</div><Pagination page={state.data?.page || page} pages={state.data?.pages || 1} onPage={(next) => { setPage(next); sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} /></>}</div>
+    <div className="offers-results-bar">
+      <h2 id="market-listings-title" tabIndex={-1} aria-live="polite">{numeric(state.data?.total) !== null ? `${formatNumber(state.data.total, lang)} ${state.data.total === 1 ? (bg ? 'обява' : 'listing') : (bg ? 'обяви' : 'listings')}` : (bg ? 'Обяви' : 'Listings')}</h2>
+      <label className="offers-sort"><span>{tr('order')}</span><select value={draft.sort} onChange={(event) => update('sort', event.target.value)}><option value="discount">{bg ? 'Най-много под сходните' : 'Furthest below similar'}</option><option value="price">{tr('sortPrice')}</option><option value="eur_per_sqm">{tr('sortUnit')}</option><option value="newest">{bg ? 'Най-нови' : 'Newest'}</option></select></label>
+      <div className="offers-view" role="group" aria-label={tr('viewMode')}><button type="button" aria-pressed={view === 'list'} onClick={showList}><List size={16} aria-hidden="true" />{tr('listView')}</button><button type="button" aria-pressed={view === 'map'} onClick={() => { setMapVisited(true); setView('map'); }}><MapIcon size={16} aria-hidden="true" />{bg ? 'Карта' : 'Map'}</button></div>
+    </div>
+    {anyFilter && <div className="offers-applied">
+      {filters.location_key && <button type="button" onClick={clearReference} aria-label={tr('clearReference')}><MapPin size={13} aria-hidden="true" />{referenceLabel || filters.location_key}<X size={13} aria-hidden="true" /></button>}
+      {[...['max_price', 'min_area'].filter((key) => filters[key] !== ''), ...hiddenKeys].map((key) => <button type="button" key={key} className={barKeys.includes(key) ? 'is-phone-only' : undefined} onClick={() => clearApplied(key)} aria-label={`${bg ? 'Премахни' : 'Remove'}: ${filterLabels[key]}`}>{filterLabels[key]}<X size={13} aria-hidden="true" /></button>)}
+      <button type="button" className="offers-clear" onClick={clearAll}>{tr('reset')}</button>
+    </div>}
+    <div hidden={view !== 'list'} className={`offers-results${state.loading && items.length ? ' is-refreshing' : ''}`} aria-busy={view === 'list' && state.loading}>{state.loading && !items.length ? <div className="offer-grid" role="status" aria-label={tr('listingsLoading')}>{Array.from({ length: 6 }, (_, index) => <div className="offer-card is-placeholder" key={index} aria-hidden="true"><i /><i /><i /><i /></div>)}</div> : state.error ? <div className="market-empty" role="alert"><p>{tr('listingsError')}</p><button className="market-button" type="button" onClick={() => setRevision((n) => n + 1)}><RefreshCw size={15} />{tr('retry')}</button></div> : items.length === 0 ? <div className="market-empty"><p>{tr('emptyListings')}</p>{anyFilter && <button className="market-button" type="button" onClick={clearAll}>{tr('reset')}</button>}</div> : <><div className="offer-grid">{items.map((offer) => <OfferCard key={offer.id} offer={offer} mode={state.data?.mode || summary.mode} onShowLocation={showLocation} />)}</div><Pagination page={state.data?.page || page} pages={state.data?.pages || 1} busy={state.loading} onPage={(next) => { setPage(next); sectionRef.current?.scrollIntoView({ block: 'start' }); }} /></>}</div>
     {mapVisited && <div hidden={view !== 'map'} ref={mapSectionRef}><Suspense fallback={<div className="market-loading" role="status"><Loader2 size={21} className="animate-spin" />{tr('listingsLoading')}</div>}><OffersMap summary={summary} filters={filters} active={active && view === 'map'} onSelectReference={chooseReference} targetedFocus={targetedFocus} onReturnToList={showList} /></Suspense></div>}
   </section>;
 }
@@ -564,10 +623,10 @@ function EnrichmentCoverage({ summary }) {
 function Methodology({ summary }) {
   const { lang, tr } = useText();
   const series = Array.isArray(summary.history?.series) ? summary.history.series.slice(-8) : [];
-  return <section className="market-section market-methodology" aria-labelledby="market-methodology-title"><div className="market-section-heading"><div><div className="market-eyebrow">{tr('methodologyIntro')}</div><h2 id="market-methodology-title">{tr('methodology')}</h2></div><ShieldCheck className="market-heading-icon" size={25} /></div><div className="market-method-grid">{[['Price', BarChart3], ['Peers', Layers3], ['Deals', CircleHelp], ['Source', ExternalLink]].map(([key, Icon]) => <article key={key}><Icon size={20} /><h3>{tr(`methodology${key}`)}</h3><p>{tr(key === 'Peers' && summary.methodology?.method_version >= 2 ? 'methodologyPeersV2Help' : `methodology${key}Help`)}</p></article>)}</div><details className="market-history"><summary><CalendarDays size={16} />{tr('history')}<ChevronDown size={16} /></summary>{series.length <= 1 ? <p>{tr('historyEmpty')}</p> : <><p>{tr('historyHelp', { n: series.length })}</p><div className="market-history-series">{series.map((point, index) => <div key={`${point.captured_at}-${index}`}><span>{formatDate(point.captured_at, lang)}</span><strong>{formatNumber(point.median_eur_per_sqm, lang)} {tr('unit')}</strong><small>{formatNumber(point.listing_count, lang)} {tr('count').toLocaleLowerCase()}</small></div>)}</div></>}</details><div className="market-method-footer"><a href="https://www.imot.bg/" target="_blank" rel="noreferrer">{tr('sourceLink')}<ArrowUpRight size={14} /></a><span>{tr('captured', { date: formatDate(summary.captured_at, lang, true) })}</span></div></section>;
+  return <section className="market-section market-methodology" aria-labelledby="market-methodology-title"><div className="market-section-heading"><div><h2 id="market-methodology-title">{tr('methodology')}</h2></div><ShieldCheck className="market-heading-icon" size={25} /></div><div className="market-method-grid">{[['Price', BarChart3], ['Peers', Layers3], ['Deals', CircleHelp], ['Source', ExternalLink]].map(([key, Icon]) => <article key={key}><Icon size={20} /><h3>{tr(`methodology${key}`)}</h3><p>{tr(key === 'Peers' && summary.methodology?.method_version >= 2 ? 'methodologyPeersV2Help' : `methodology${key}Help`)}</p></article>)}</div><details className="market-history"><summary><CalendarDays size={16} />{tr('history')}<ChevronDown size={16} /></summary>{series.length <= 1 ? <p>{tr('historyEmpty')}</p> : <><p>{tr('historyHelp', { n: series.length })}</p><div className="market-history-series">{series.map((point, index) => <div key={`${point.captured_at}-${index}`}><span>{formatDate(point.captured_at, lang)}</span><strong>{formatNumber(point.median_eur_per_sqm, lang)} {tr('unit')}</strong><small>{formatNumber(point.listing_count, lang)} {tr('count').toLocaleLowerCase()}</small></div>)}</div></>}</details><div className="market-method-footer"><a href="https://www.imot.bg/" target="_blank" rel="noreferrer">{tr('sourceLink')}<ArrowUpRight size={14} /></a><span>{tr('captured', { date: formatDate(summary.captured_at, lang, true) })}</span></div></section>;
 }
 
-function MarketDashboardContent({ onBackToMap, onSummaryChange, onAlertCountChange, active = true }) {
+function MarketDashboardContent({ onSummaryChange, onAlertCountChange, active = true }) {
   const { lang, tr } = useText();
   const id = useId();
   const [tab, setTab] = useState('listings');
@@ -582,7 +641,7 @@ function MarketDashboardContent({ onBackToMap, onSummaryChange, onAlertCountChan
   const shownTab = useRef('listings');
   const tabScroll = useRef({ listings: 0, statistics: 0, alerts: 0 });
   const consumedSelection = useRef(null);
-  const tabs = [['listings', lang === 'bg' ? 'Обяви' : 'Listings', List], ['statistics', lang === 'bg' ? 'Пазарна статистика' : 'Market statistics', BarChart3], ['alerts', lang === 'bg' ? 'Известия' : 'Alerts', Bell]];
+  const tabs = [['listings', lang === 'bg' ? 'Обяви' : 'Listings', List], ['statistics', lang === 'bg' ? 'Статистика' : 'Statistics', BarChart3], ['alerts', lang === 'bg' ? 'Известия' : 'Alerts', Bell]];
   const reportAlerts = useCallback((count) => { setAlertCount(count); onAlertCountChange?.(count); }, [onAlertCountChange]);
   function changeTab(next) {
     if (next === tab) return;
@@ -647,7 +706,7 @@ function MarketDashboardContent({ onBackToMap, onSummaryChange, onAlertCountChan
   const headline = headlineMetric(summary?.totals);
   useEffect(() => { if (summary) onSummaryChange?.(summary); }, [onSummaryChange, summary]);
   return <main ref={workspaceRef} className="market-workspace market-workspace-tabs"><div className="market-shell">
-    <header className="market-hero"><div className="market-hero-copy"><p className="market-eyebrow">IMOT.BG · {lang === 'bg' ? 'София и околности' : 'Sofia and surroundings'}</p><h1>{lang === 'bg' ? 'Обяви и цени' : 'Listings and prices'}</h1><div className="market-hero-meta"><span><CalendarDays size={14} />{summary ? tr('captured', { date: formatDate(summary.captured_at, lang, true) }) : tr('loading')}</span>{summary && <span>{formatNumber(summary.counts?.listing_count, lang)} {tr('count').toLocaleLowerCase()}</span>}</div></div><div className="market-hero-actions">{onBackToMap && <button className="market-button" type="button" onClick={onBackToMap} aria-label={tr('map')} title={tr('map')}><ArrowLeft size={15} aria-hidden="true" /><span>{lang === 'bg' ? 'Карта' : 'Map'}</span></button>}<button className="market-button is-quiet" type="button" disabled={state.loading} onClick={() => setRevision((n) => n + 1)} aria-label={tr('refresh')} title={tr('refresh')}><RefreshCw size={15} className={state.loading ? 'animate-spin' : ''} aria-hidden="true" /><span>{tr('refresh')}</span></button></div></header>
+    <header className="offers-header"><h1>{lang === 'bg' ? 'Обяви и цени' : 'Listings and prices'}</h1><p>{summary ? (lang === 'bg' ? `Апартаменти в София и околностите от imot.bg · обновено ${formatDate(summary.captured_at, lang, true)}` : `Apartments in and around Sofia from imot.bg · updated ${formatDate(summary.captured_at, lang, true)}`) : tr('loading')}</p></header>
     <div className="market-workspace-tablist" role="tablist" aria-label={lang === 'bg' ? 'Обяви, статистика и известия' : 'Listings, statistics and alerts'}>{tabs.map(([key, label, Icon]) => <button key={key} ref={(node) => { tabRefs.current[key] = node; }} type="button" role="tab" id={`${id}-tab-${key}`} aria-controls={`${id}-panel-${key}`} aria-selected={tab === key} tabIndex={tab === key ? 0 : -1} onClick={() => changeTab(key)} onKeyDown={(event) => tabKey(event, key)}><Icon size={17} aria-hidden="true" /><span>{label}</span>{key === 'alerts' && alertCount > 0 && <b>{formatNumber(alertCount, lang)}</b>}</button>)}</div>
     {state.loading ? <div className="market-loading"><Loader2 size={28} className="animate-spin" /><span>{tr('loading')}</span></div> : state.error || !summary ? <div className="market-empty market-main-error" role="alert"><Info size={25} /><p>{tr('loadError')}</p><button className="market-button is-primary" type="button" onClick={() => setRevision((n) => n + 1)}><RefreshCw size={15} />{tr('retry')}</button></div> : <>
       {state.backgroundError && <p className="market-inline-note is-warning" role="status"><Info size={15} />{tr('backgroundError')}</p>}
@@ -656,13 +715,15 @@ function MarketDashboardContent({ onBackToMap, onSummaryChange, onAlertCountChan
       <div role="tabpanel" id={`${id}-panel-listings`} aria-labelledby={`${id}-tab-listings`} hidden={tab !== 'listings'} tabIndex={0}>{visited.listings && <MarketListings summary={summary} sectionRef={listingsRef} externalSelection={selection} active={active && tab === 'listings'} />}</div>
       <div role="tabpanel" id={`${id}-panel-statistics`} aria-labelledby={`${id}-tab-statistics`} hidden={tab !== 'statistics'} tabIndex={0}>{visited.statistics && <>
       <div className="market-stats-grid"><article><span>{tr('ads')}</span><strong>{formatNumber(summary.counts?.listing_count, lang)}</strong><p>{tr('adHint')}</p></article><article><span>{tr('neighborhoods')}</span><strong>{formatNumber(summary.coverage?.neighborhood_count ?? summary.neighborhoods?.length, lang)}</strong><p>{tr('pricedHint', { n: formatNumber(summary.counts?.priced_count, lang) })}</p></article><article className="is-emphasis"><span>{tr('median')}</span><strong>{formatNumber(headline.median_eur_per_sqm, lang)}<small> €</small></strong><p>{tr('medianHint', { n: formatNumber(headline.priced_count, lang), vat: vatText(headline.vat_basis, tr) })}</p></article><article><span>{tr('opportunities')}</span><strong>{formatNumber(summary.counts?.eligible_count, lang)}</strong><p>{tr('opportunityHint')}</p></article></div>
-      <div className="market-scope"><span>{tr('scope')}</span><p>{lang === 'bg' ? summary.coverage?.scope_bg || 'Обяви за апартаменти в София и населените места в каталога' : 'Apartment listings in Sofia and settlements in the source catalogue · advertised asking prices'}{summary.coverage?.construction_year_min && <small>{tr('constructionScope', { year: summary.coverage.construction_year_min })}</small>}</p></div>
-      <EnrichmentCoverage summary={summary} />
       <NeighborhoodTable summary={summary} onSelect={(neighborhood) => showListings({ neighborhood })} />
       <details className="market-method-disclosure market-top-disclosure"><summary><TrendingDown size={17} />{lang === 'bg' ? 'Примери с цена под сравнимата медиана' : 'Examples below the comparable median'}<ChevronDown size={16} /></summary><section className="market-section market-top-section" aria-labelledby="market-top-title">
         <div className="market-section-heading"><div><h2 id="market-top-title">{tr('topTitle')}</h2><p>{tr('topHelp')}</p></div><button className="market-button" type="button" onClick={() => showListings({ deals_only: true, min_discount: 20 })}>{tr('viewAll')}<ArrowRight size={15} /></button></div>
-        {summary.top_offers?.length ? <div className="market-offer-grid">{summary.top_offers.slice(0, 6).map((offer) => <OfferCard key={offer.id} offer={offer} mode={summary.mode} />)}</div> : <p className="market-empty">{tr('noTop')}</p>}
+        {summary.top_offers?.length ? <div className="offer-grid">{summary.top_offers.slice(0, 6).map((offer) => <OfferCard key={offer.id} offer={offer} mode={summary.mode} />)}</div> : <p className="market-empty">{tr('noTop')}</p>}
       </section></details>
+      <details className="market-method-disclosure"><summary><Layers3 size={17} />{tr('scope')}<ChevronDown size={16} /></summary><div className="offers-coverage">
+      <div className="market-scope"><span>{tr('scope')}</span><p>{lang === 'bg' ? summary.coverage?.scope_bg || 'Обяви за апартаменти в София и населените места в каталога' : 'Apartment listings in Sofia and settlements in the source catalogue · advertised asking prices'}{summary.coverage?.construction_year_min && <small>{tr('constructionScope', { year: summary.coverage.construction_year_min })}</small>}</p></div>
+      <EnrichmentCoverage summary={summary} />
+      </div></details>
       <details className="market-method-disclosure"><summary><ShieldCheck size={17} />{tr('methodology')}<ChevronDown size={16} /></summary><Methodology summary={summary} /></details>
       </>}</div>
       <div role="tabpanel" id={`${id}-panel-alerts`} aria-labelledby={`${id}-tab-alerts`} hidden={tab !== 'alerts'} tabIndex={0}><AlertPanel summary={summary} onCountChange={reportAlerts} /></div>

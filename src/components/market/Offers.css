@@ -1,0 +1,95 @@
+.offers-header { margin-bottom: 14px; }
+.offers-header > h1 { font-size: 26px; font-weight: 700; line-height: 1.25; letter-spacing: -.5px; color: #173b42; }
+.offers-header > p { margin-top: 4px; font-size: 13px; line-height: 1.5; color: #566b62; }
+.market-workspace-tabs .market-shell { padding-top: 24px; }
+.offers-section { padding-top: 16px; scroll-margin-top: 12px; }
+
+.offers-filters { padding: 14px 16px; border: 1px solid #dce6e0; border-radius: 14px; background: #fff; }
+.offers-filter-bar { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr auto; align-items: end; gap: 12px; }
+.offers-filter-more { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #e6eeea; }
+.offers-filter-more[hidden] { display: none; }
+.offers-field { min-width: 0; }
+.offers-field > span { display: block; margin-bottom: 5px; font-size: 12px; font-weight: 600; color: #4f655c; }
+.offers-field > :is(select, input), .offers-sort > select { width: 100%; min-width: 0; min-height: 44px; padding: 0 11px; border: 1px solid #c6d5cd; border-radius: 10px; background-color: #fff; font-size: 14px; color: #173b42; }
+.offers-field > input::placeholder { color: #71837b; }
+.offers-field > input[aria-invalid] { border-color: #a3442b; }
+.offers-more-button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid #c6d5cd; border-radius: 10px; font-size: 14px !important; font-weight: 600 !important; color: #173f47; white-space: nowrap; }
+.offers-more-button:hover { background: #f1f6f3; }
+.offers-more-button > b { display: grid; place-items: center; min-width: 20px; height: 20px; border-radius: 10px; background: #1c6b54; color: #fff; font-size: 12px; }
+.offers-more-button[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.offers-range-error { margin-top: 10px; font-size: 13px; font-weight: 600; color: #a3442b; }
+
+.offers-results-bar { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; }
+.offers-results-bar > h2 { flex: 1; min-width: 0; font-size: 20px; font-weight: 700; letter-spacing: -.3px; color: #173b42; outline: none; }
+.offers-sort { display: flex; align-items: center; gap: 9px; font-size: 13px; color: #4f655c; }
+.offers-sort > select { width: auto; }
+.offers-view { display: flex; padding: 3px; border-radius: 11px; background: #e4ece7; }
+.offers-view > button { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 13px; border-radius: 9px; font-size: 13px !important; font-weight: 600 !important; color: #4c6158; }
+.offers-view > button[aria-pressed="true"] { background: #fff; color: #173b42; box-shadow: 0 1px 3px #173b392e; }
+.offers-applied { display: flex; flex-wrap: wrap; gap: 8px; margin: -2px 0 14px; }
+.offers-applied > button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 5px 13px; border: 1px solid #b9d3c6; border-radius: 18px; background: #f0f7f3; font-size: 13px; color: #1c5a47; text-align: left; }
+.offers-applied > .offers-clear { border-color: transparent; background: transparent; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+.offers-results.is-refreshing { opacity: .55; pointer-events: none; transition: opacity .15s .15s; }
+.offer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); align-items: start; gap: 16px; }
+.offer-card { display: flex; flex-direction: column; min-width: 0; padding: 18px; border: 1px solid #dce6e0; border-radius: 14px; background: #fff; }
+.offer-card:hover { border-color: #b5cbc0; }
+.offer-card-price { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.offer-card-price > strong { font-size: 23px; font-weight: 700; line-height: 1.25; letter-spacing: -.5px; color: #173b42; font-variant-numeric: tabular-nums; }
+.offer-badge { padding: 4px 9px; border-radius: 12px; background: #e2f2ea; font-size: 12px; font-weight: 650; color: #17604a; }
+.offer-badge.is-historical { background: #f2ede0; color: #6d5a34; }
+.offer-card-unit { margin-top: 2px; font-size: 13px; color: #566b62; font-variant-numeric: tabular-nums; }
+.offer-card > h3 { margin-top: 12px; font-size: 15px; font-weight: 650; line-height: 1.4; color: #173b42; overflow-wrap: anywhere; }
+.offer-card > h3::first-letter { text-transform: uppercase; }
+.offer-card-facts { margin-top: 3px; font-size: 14px; line-height: 1.5; color: #3d564c; }
+.offer-card-address { margin-top: 2px; font-size: 13px; line-height: 1.5; color: #566b62; overflow-wrap: anywhere; }
+.offer-verdict { display: flex; align-items: center; gap: 7px; min-height: 38px; margin-top: 13px; padding: 7px 11px; border-radius: 9px; background: #f0f3f1; font-size: 13px; font-weight: 600; line-height: 1.4; color: #435a51; }
+.offer-verdict > svg { flex-shrink: 0; }
+.offer-verdict.is-below { background: #e2f2ea; color: #17604a; }
+.offer-verdict.is-review { background: #fbf0dc; color: #7a5312; }
+.offer-verdict.is-none { font-weight: 400; color: #566b62; }
+.offer-card-risks { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 9px; }
+.offer-card-risks > li { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: #7a5312; }
+.offer-card-actions { display: flex; gap: 8px; margin-top: 14px; }
+.offer-card-actions > :is(a, button) { display: flex; flex: 1; align-items: center; justify-content: center; gap: 7px; min-height: 44px; border: 1px solid #c6d5cd; border-radius: 10px; font-size: 13px !important; font-weight: 650 !important; color: #173f47; }
+.offer-card-actions > a { border-color: #173f47; background: #173f47; color: #fff; }
+.offer-card-actions > a:hover { background: #24575c; }
+.offer-card-actions > button:hover { background: #f1f6f3; }
+.offer-card-more { margin-top: 6px; }
+.offer-card-more > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 13px; font-weight: 600; color: #1c6b54; list-style: none; }
+.offer-card-more > summary::-webkit-details-marker { display: none; }
+.offer-card-more[open] > summary > svg { transform: rotate(180deg); }
+.offer-card-more > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 6px; }
+.offer-card-more > div > * { margin: 0; }
+.offer-card-more > div > p { font-size: 13px; line-height: 1.6; color: #4f655c; }
+.offer-card-source > div { padding: 8px 0; border-top: 1px solid #edf2ef; font-size: 13px; line-height: 1.5; }
+.offer-card-source dt { font-size: 12px; color: #566b62; }
+.offer-card-source dd { color: #24483f; overflow-wrap: anywhere; }
+.offer-card-source small { display: block; font-size: 12px; color: #566b62; }
+.offer-card.is-placeholder { gap: 12px; min-height: 250px; }
+.offer-card.is-placeholder > i { height: 16px; border-radius: 6px; background: #edf2ef; }
+.offer-card.is-placeholder > i:first-child { width: 55%; height: 26px; }
+.offer-card.is-placeholder > i:nth-child(3) { width: 70%; }
+.offers-coverage { padding: 4px 16px 16px; }
+.market-workspace :is(.offers-field > :is(select, input), .offers-sort > select, .offer-card-more > summary, .offers-results-bar button, .offers-applied button):focus-visible { outline: 2px solid #1c6b54; outline-offset: 2px; }
+
+.offers-applied > .is-phone-only { display: none; }
+
+@media (max-width: 900px) {
+  .offers-filter-bar { grid-template-columns: 1fr 1fr; }
+  .offers-more-button { grid-column: 1 / -1; }
+}
+@media (max-width: 767px) {
+  .market-workspace-tabs .market-shell { padding-top: 16px; }
+  .offers-header > h1 { font-size: 22px; }
+  .offers-section { padding-top: 12px; }
+  .offers-filters { padding: 12px; }
+  .offers-filter-bar:not(.is-open) > .is-secondary { display: none; }
+  .offers-applied > .is-phone-only { display: inline-flex; }
+  .offers-filter-bar { gap: 10px; }
+  .offers-filter-more { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .offers-field > :is(select, input), .offers-sort > select { font-size: 16px; }
+  .offers-results-bar { flex-wrap: wrap; margin: 14px 0 12px; }
+  .offers-sort { order: 3; width: 100%; }
+  .offers-sort > select { flex: 1; }
+}
