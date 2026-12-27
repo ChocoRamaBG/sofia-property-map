@@ -12,10 +12,6 @@ on:
         required: true
       FTP_PASSWORD:
         required: true
-  push:
-    branches: [main]
-    paths:
-      - 'scripts/data/burgas-registers.json.gz'
   pull_request:
     paths:
       - 'scripts/burgas_registers.py'
