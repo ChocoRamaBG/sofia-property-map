@@ -292,6 +292,13 @@ function ListingAnalysis({ offer }) {
   </div>;
 }
 
+/** The source writes "5-ти ет. от 8"; a card needs only "ет. 5 от 8". */
+function floorText(value, lang) {
+  const match = String(value).match(/^(\d+)(?:-?[а-я]{2})?\s*(?:ет\.?)?(?:\s*от\s*(\d+))?$/iu);
+  if (!match) return value;
+  return lang === 'bg' ? `ет. ${match[1]}${match[2] ? ` от ${match[2]}` : ''}` : `floor ${match[1]}${match[2] ? ` of ${match[2]}` : ''}`;
+}
+
 /** One line that answers "is this price high or low?". */
 function PriceVerdict({ offer }) {
   const { lang, tr } = useText();
@@ -318,7 +325,7 @@ function OfferCard({ offer, mode, onShowLocation }) {
   const badge = historical ? tr('historicalOffer') : change === 'price_drop' ? `${tr('priceDrop')}${drop ? ` · −${formatNumber(drop, lang, 0)}%` : ''}` : change === 'new' ? tr('newOffer') : change === 'became_eligible' ? tr('newlyEligible') : null;
   const sellerEvidence = tr(offer.seller_evidence === 'agency_profile' ? 'sellerAgencyEvidence' : offer.seller_evidence === 'explicit_private_claim' ? 'sellerPrivateEvidence' : offer.seller_evidence === 'conflicting_signals' ? 'sellerConflicting' : 'sellerUnknown');
   const year = offer.construction_year ? (offer.construction_year >= new Date().getFullYear() && (offer.analysis?.completion_stage === 'planned' || offer.property_features?.year_basis === 'planned') ? (bg ? `строеж до ${offer.construction_year}` : `due ${offer.construction_year}`) : (bg ? `${offer.construction_year} г.` : `built ${offer.construction_year}`)) : null;
-  const facts = [numeric(offer.area_sqm) !== null && `${formatNumber(offer.area_sqm, lang, 0)} ${tr('sqm')}`, offer.floor_bg && (/^\d/.test(offer.floor_bg) ? `${bg ? 'ет.' : 'floor'} ${offer.floor_bg}` : offer.floor_bg), year].filter(Boolean);
+  const facts = [numeric(offer.area_sqm) !== null && `${formatNumber(offer.area_sqm, lang, 0)} ${tr('sqm')}`, offer.floor_bg && floorText(offer.floor_bg, lang), year].filter(Boolean);
   const risks = { share_sale: 'riskShare', auction: 'riskAuction', tenanted: 'riskTenanted', nonresidential: 'riskNonresidential', mandatory_extra_cost: 'riskExtra' };
   const riskFlags = (offer.analysis?.risk_flags || []).filter((key) => risks[key]);
   return <article className="offer-card">
