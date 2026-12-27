@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import * as SliderPrimitive from '@radix-ui/react-slider';
 import { CalendarDays, ChevronDown, RotateCcw, X } from 'lucide-react';
 import DocumentTypeIcon from '@/components/DocumentTypeIcon';
+import { CITY } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
 import { displayDate, REGISTER_COLORS } from '@/lib/registerUi';
 
@@ -9,7 +10,7 @@ const TYPES = [
   ['building_permits', 'Разрешения за строеж', 'Building permits'],
   ['projecting_visas', 'Визи за проектиране', 'Design visas'],
   ['exploitation_certificates', 'Въвеждане в експлоатация · Акт 16', 'Putting into use · Act 16'],
-];
+].filter(([type]) => CITY.registers.includes(type));
 const DAY_MS = 86400000;
 
 function dateDay(value) {

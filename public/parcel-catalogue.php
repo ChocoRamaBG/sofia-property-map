@@ -1,13 +1,17 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/city.php';
+
 // Immutable official parcel identities and display points. No database writes.
 function parcel_catalogue_available(?array $snapshot): bool {
     return $snapshot !== null && ($snapshot['version'] ?? null) === 2;
 }
 
+function parcel_catalogue_scope(): string { return city_profile()['key'] . '_' . city_profile()['ekatte'] . '_land_parcels'; }
+
 function load_parcel_catalogue_snapshot(): ?array {
-    $path = __DIR__ . '/private/boundaries-active.json';
+    $path = city_private_path('boundaries-active.json');
     if (!file_exists($path) && !is_link($path)) return null;
     $manifest = bounded_registry_json($path, 256 * 1024);
     if (($manifest['version'] ?? null) === 1) return null;
@@ -17,7 +21,7 @@ function load_parcel_catalogue_snapshot(): ?array {
 
 function parcel_catalogue_metadata(?array $snapshot): array {
     if (!parcel_catalogue_available($snapshot)) return ['available' => false, 'source_url' => CADASTRE_CATALOGUE_URL];
-    return ['available' => true, 'scope' => 'sofia_68134_land_parcels', 'snapshot_id' => $snapshot['snapshot_id'], 'captured_at' => $snapshot['captured_at'],
+    return ['available' => true, 'scope' => parcel_catalogue_scope(), 'snapshot_id' => $snapshot['snapshot_id'], 'captured_at' => $snapshot['captured_at'],
         'source_url' => CADASTRE_CATALOGUE_URL, 'catalogue_count' => $snapshot['catalogue_count'],
         'mapped_point_count' => $snapshot['mapped_point_count'], 'unmapped_point_count' => $snapshot['unmapped_point_count'],
         'point_method' => $snapshot['point_method']];
@@ -25,7 +29,7 @@ function parcel_catalogue_metadata(?array $snapshot): array {
 
 function parcel_catalogue_source(array $snapshot, ?array $entry = null): array {
     $source = $entry === null ? null : ($snapshot['sources'][$entry['source_index']] ?? null);
-    return ['source_url' => CADASTRE_CATALOGUE_URL, 'scope' => 'sofia_68134_land_parcels', 'snapshot_id' => $snapshot['snapshot_id'],
+    return ['source_url' => CADASTRE_CATALOGUE_URL, 'scope' => parcel_catalogue_scope(), 'snapshot_id' => $snapshot['snapshot_id'],
         'captured_at' => $snapshot['captured_at'], 'point_method' => $snapshot['point_method'],
         'district_source_url' => $source['source_url'] ?? null, 'district' => $source['label_bg'] ?? null,
         'certified_survey' => false];
@@ -37,14 +41,14 @@ function parcel_catalogue_iterator(array $snapshot): Generator {
     $handle = fopen(boundary_file($snapshot, $descriptor), 'rb');
     if ($handle === false) throw new RuntimeException('Parcel catalogue cannot be read.');
     $hash = hash_init('sha256'); $bytes = 0; $rows = 0; $mapped = 0; $previous = null;
-    $sourceCounts = array_fill(0, 24, 0);
+    $sourceCounts = array_fill(0, city_profile()['source_count'], 0);
     try {
         while (($line = fgets($handle, 256)) !== false) {
             $bytes += strlen($line); hash_update($hash, $line);
             if ($bytes > $descriptor['bytes'] || substr($line, -1) !== "\n") throw new RuntimeException('Parcel catalogue row exceeds its bounds.');
             $parts = explode("\t", substr($line, 0, -1));
             if (count($parts) !== 5 || !boundary_id_valid($parts[0]) || ($previous !== null && strcmp($previous, $parts[0]) >= 0)
-                || !preg_match('/^(?:[0-9]|1[0-9]|2[0-3])$/', $parts[3]) || !isset($snapshot['sources'][(int)$parts[3]])
+                || !city_source_position_valid($parts[3]) || !isset($snapshot['sources'][(int)$parts[3]])
                 || !in_array($parts[4], ['mapped', 'unavailable'], true)) throw new RuntimeException('Parcel catalogue row is invalid.');
             $lat = null; $lng = null;
             if ($parts[4] === 'mapped') {
@@ -181,8 +185,11 @@ function parcel_catalogue_search(PDO $pdo, array $snapshot, ?array $registry, ?a
     $history = []; $exact = keyword_exact_ids($filter['search_terms']);
     foreach ($exact as $id => $_) {
         if (isset($current[$id])) continue;
-        $query = $pdo->prepare('SELECT cadastral_id, latitude AS lat, longitude AS lng FROM parcels WHERE cadastral_id = :id LIMIT 1');
-        $query->execute(['id' => $id]); $old = $query->fetch();
+        $old = false;
+        if (city_is_default()) {
+            $query = $pdo->prepare('SELECT cadastral_id, latitude AS lat, longitude AS lng FROM parcels WHERE cadastral_id = :id LIMIT 1');
+            $query->execute(['id' => $id]); $old = $query->fetch();
+        }
         if ($old || isset($registry['by_id'][$id])) $history[$id] = ['cadastral_id' => $id, 'lat' => null, 'lng' => null];
     }
     $ids = parcel_catalogue_filter_ids($pdo, $registry, $cadastre, $filter, $current + array_fill_keys(array_keys($history), true), $flags);

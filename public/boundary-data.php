@@ -19,7 +19,7 @@ const BOUNDARY_MAX_VIEW_SHARD_BYTES = 16 * 1024 * 1024;
 const BOUNDARY_MAX_CANDIDATES = 10000;
 
 function boundary_id_valid($value): bool {
-    return is_string($value) && preg_match('/^68134\.[0-9]{1,6}\.[0-9]{1,6}$/', $value) === 1;
+    return city_parcel_id_valid($value);
 }
 
 function boundary_number($value, float $minimum, float $maximum): bool {
@@ -60,7 +60,7 @@ function boundary_file(array $snapshot, array $descriptor): string {
 }
 
 function load_boundary_snapshot(): ?array {
-    $active = __DIR__ . '/private/boundaries-active.json';
+    $active = city_private_path('boundaries-active.json');
     if (!file_exists($active) && !is_link($active)) return null;
     $data = bounded_registry_json($active, 256 * 1024);
     if (!in_array($data['version'] ?? null, [1, 2], true) || ($data['reference_format'] ?? null) !== 'boundary-bbox-geojson-v1'
@@ -68,7 +68,7 @@ function load_boundary_snapshot(): ?array {
         || !snapshot_timestamp_valid($data['generated_at'] ?? null) || !snapshot_timestamp_valid($data['captured_at'] ?? null)
         || ($data['crs'] ?? null) !== 'EPSG:4326' || ($data['native_crs'] ?? null) !== 'EPSG:7801' || ($data['coordinate_precision'] ?? null) !== 7
         || ($data['index_precision'] ?? null) !== 6 || ($data['completion']['status'] ?? null) !== 'complete'
-        || ($data['completion']['source_count'] ?? null) !== 24 || ($data['min_zoom'] ?? null) !== BOUNDARY_MIN_ZOOM
+        || ($data['completion']['source_count'] ?? null) !== city_profile()['source_count'] || ($data['min_zoom'] ?? null) !== BOUNDARY_MIN_ZOOM
         || ($data['source_url'] ?? null) !== CADASTRE_CATALOGUE_URL
         || !is_int($data['parcel_count'] ?? null) || $data['parcel_count'] < 1 || $data['parcel_count'] > BOUNDARY_MAX_PARCELS
         || ($data['feature_count'] ?? null) !== $data['parcel_count']
@@ -77,7 +77,7 @@ function load_boundary_snapshot(): ?array {
         || !is_int($data['ambiguous_parcel_count'] ?? null) || $data['ambiguous_parcel_count'] < 0 || $data['ambiguous_parcel_count'] > $data['record_count']
         || !snapshot_string($data['geometry_method'] ?? null, 200) || !snapshot_string($data['native_crs'] ?? null, 100)
         || !boundary_number($data['transform_accuracy_m'] ?? null, 0, 100)) throw new RuntimeException('Boundary manifest is invalid or incomplete.');
-    $root = __DIR__ . '/private/boundary-snapshots';
+    $root = city_private_path('boundary-snapshots');
     $data['directory'] = $root . '/' . $data['snapshot_id'];
     if (is_link($root) || is_link($data['directory']) || !is_dir($data['directory'])) throw new RuntimeException('Boundary snapshot directory is unavailable.');
     $immutable = bounded_registry_json($data['directory'] . '/manifest.json', 256 * 1024);
@@ -97,16 +97,16 @@ function load_boundary_snapshot(): ?array {
             || ($data['point_method'] ?? null) !== 'strict_native_and_published_interior_v1') throw new RuntimeException('Parcel catalogue manifest is inconsistent.');
         boundary_file($data, $data['catalogue']);
     }
-    if (!snapshot_list($data['sources'] ?? null) || count($data['sources']) !== 24) throw new RuntimeException('Boundary sources are incomplete.');
+    if (!snapshot_list($data['sources'] ?? null) || count($data['sources']) !== city_profile()['source_count']) throw new RuntimeException('Boundary sources are incomplete.');
     $sourceLookup = []; $sourceRecords = 0;
     foreach ($data['sources'] as $position => $source) {
-        if (!is_array($source) || !is_string($source['key'] ?? null) || !preg_match('/^sofia-district-(?:0[0-9]|1[0-9]|2[0-3])$/', $source['key'])
+        if (!is_array($source) || !is_string($source['key'] ?? null) || $source['key'] !== city_source_key((int)substr($source['key'], -2))
             || isset($sourceLookup[$source['key']]) || !snapshot_string($source['label_bg'] ?? null, 190)
             || !cadastre_source_url_valid($source['source_url'] ?? null) || !snapshot_timestamp_valid($source['captured_at'] ?? null)
             || !is_string($source['archive_sha256'] ?? null) || !preg_match('/^[a-f0-9]{64}$/', $source['archive_sha256'])
             || !is_string($source['projection_sha256'] ?? null) || !preg_match('/^[a-f0-9]{64}$/', $source['projection_sha256'])
             || !is_int($source['record_count'] ?? null) || $source['record_count'] < 0 || $source['record_count'] > BOUNDARY_MAX_PARCELS
-            || ($data['version'] === 2 && $source['key'] !== sprintf('sofia-district-%02d', $position))) throw new RuntimeException('Boundary source metadata is invalid.');
+            || ($data['version'] === 2 && $source['key'] !== city_source_key($position))) throw new RuntimeException('Boundary source metadata is invalid.');
         $sourceLookup[$source['key']] = $source;
         $sourceRecords += $source['record_count'];
     }
@@ -147,7 +147,7 @@ function boundary_metadata(?array $snapshot = null): array {
             'source_url' => CADASTRE_CATALOGUE_URL, 'source' => boundary_public_source($snapshot),
             'scope' => parcel_catalogue_available($snapshot) ? 'official_snapshot_parcels' : 'exact_id_mapped_parcels', 'dimension_method' => 'published_AREA_and_PERIM_snapshot'];
     } catch (Throwable $error) {
-        error_log('Sofia boundary metadata error: ' . $error->getMessage());
+        error_log('Boundary metadata error: ' . $error->getMessage());
         return ['available' => false, 'status' => 'unavailable', 'reason' => 'invalid_snapshot', 'min_zoom' => BOUNDARY_MIN_ZOOM, 'source_url' => CADASTRE_CATALOGUE_URL];
     }
 }

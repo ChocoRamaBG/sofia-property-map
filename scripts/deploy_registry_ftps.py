@@ -19,6 +19,7 @@ from ftplib import FTP_TLS, error_perm
 from pathlib import Path
 from uuid import uuid4
 
+from city_profiles import CITY, PRIVATE_ROOT, ensure_city_directory
 from build_registry_snapshot import (
     CADASTRAL_ID, MAX_BYTES, MAX_DOCUMENTS, MAX_INDEX_BYTES, MAX_INDEX_PARCELS,
     MAX_LOCAL_BYTES, MAX_MANIFEST_BYTES, MAX_SHARD_BYTES,
@@ -27,7 +28,9 @@ from build_registry_snapshot import (
 )
 from registry_facets import REFERENCE_FORMAT, build_filter_facets, validate_filter_facets
 
-PRIVATE = "/htdocs/private"
+PRIVATE = CITY.private
+# Only a city added after launch can start without any hosted register data.
+ABSENT = "absent"
 V1_REMOTE = f"{PRIVATE}/registry-data.json"
 ACTIVE_REMOTE = f"{PRIVATE}/registry-active.json"
 SNAPSHOT_ROOT = f"{PRIVATE}/registry-snapshots"
@@ -234,6 +237,8 @@ def hosted_state(ftp: FTP_TLS, remote: str = "auto") -> tuple[str, bytes, dict]:
         return ACTIVE_REMOTE, raw, snapshot
     if remote == V1_REMOTE and active:
         raise ValueError("A version-2 snapshot is active; use auto rather than replacing the ignored fallback")
+    if remote == "auto" and CITY.private != PRIVATE_ROOT:
+        return ABSENT, b"", {"documents": []}
     raw = read_remote(ftp, V1_REMOTE, MAX_BYTES)
     return V1_REMOTE, raw, check_payload(raw)
 
@@ -254,9 +259,11 @@ def assert_previous(remote: str, raw: bytes, previous: Path) -> None:
 
 
 def verify_current_pointer(ftp: FTP_TLS, expected_remote: str, expected_raw: bytes) -> None:
-    remote = ACTIVE_REMOTE if has_active(ftp) else V1_REMOTE
+    remote = ACTIVE_REMOTE if has_active(ftp) else ABSENT if CITY.private != PRIVATE_ROOT else V1_REMOTE
     if remote != expected_remote:
         raise ValueError("Hosted active snapshot changed while publication was preparing")
+    if remote == ABSENT:
+        return
     raw = read_remote(ftp, remote, MAX_MANIFEST_BYTES if remote == ACTIVE_REMOTE else MAX_BYTES)
     if digest(raw) != digest(expected_raw):
         raise ValueError("Hosted active snapshot changed while publication was preparing")
@@ -275,6 +282,8 @@ def ensure_snapshot_root(ftp: FTP_TLS) -> None:
 
 
 def backup_previous(ftp: FTP_TLS, remote: str, raw: bytes) -> None:
+    if remote == ABSENT:
+        return
     backup = f"{PRIVATE}/registry-active.previous.json" if remote == ACTIVE_REMOTE else f"{PRIVATE}/registry-data.previous.json"
     ftp.storbinary(f"STOR {backup}", io.BytesIO(raw))
     if digest(read_remote(ftp, backup, MAX_MANIFEST_BYTES if remote == ACTIVE_REMOTE else MAX_BYTES)) != digest(raw):
@@ -355,9 +364,10 @@ def main():
         ftp.connect(credentials["FTP_HOST"], 21)
         ftp.login(credentials["FTP_USER"], credentials["FTP_PASSWORD"])
         ftp.prot_p()
-        protection = read_remote(ftp, f"{PRIVATE}/.htaccess", limit=16 * 1024).decode("utf-8")
+        protection = read_remote(ftp, f"{PRIVATE_ROOT}/.htaccess", limit=16 * 1024).decode("utf-8")
         if not any(re.fullmatch(r"(?:deny\s+from\s+all|require\s+all\s+denied)", line.strip(), re.IGNORECASE) for line in protection.splitlines()):
             raise ValueError("Private directory lacks HTTP access protection")
+        ensure_city_directory(ftp)
         remote, current, previous_snapshot = hosted_state(ftp, args.remote)
         if args.operation == "fetch":
             local = current if remote == V1_REMOTE else json_bytes(previous_snapshot)
@@ -377,7 +387,7 @@ def main():
             next_snapshot, _, payloads = reconstruct(manifest_payload, lambda name, limit: read_local(candidate_root / name, limit), keep_payloads=True)
         else:
             if remote != V1_REMOTE:
-                raise ValueError("An active sharded snapshot requires --input pointing to a version-2 directory")
+                raise ValueError("An active or absent sharded snapshot requires --input pointing to a version-2 directory")
             candidate = read_local(args.input, MAX_BYTES)
             next_snapshot = check_payload(candidate)
             payloads = None

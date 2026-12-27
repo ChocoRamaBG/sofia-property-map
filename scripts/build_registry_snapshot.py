@@ -14,6 +14,7 @@ from uuid import uuid4
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from city_profiles import CITY
 from build_seed import CADASTRAL_ID, CERTIFICATES_DEFAULT, PERMITS_DEFAULT, ROOT, VISAS_DEFAULT, source_documents
 from registry_sources import CORE_CODES, SOURCES, labelled_fields
 from registry_facets import REFERENCE_FORMAT, build_filter_facets
@@ -103,12 +104,12 @@ def validate_sources(rows) -> dict:
         if not string_valid(source.get("label_bg"), 190) or not string_valid(source.get("label_en"), 190) or "source_url" not in source or not string_valid(source["source_url"], 500, True) or "snapshot_date" not in source or not date_valid(source["snapshot_date"]) or not string_valid(source.get("snapshot_file"), 255, True):
             raise ValueError("Registry source metadata exceeds the API bounds")
         url = source["source_url"]
-        legacy = source["code"] == "exploitation_certificates_legacy" and url in ("http://up.gis-sofia.bg/", "https://up.gis-sofia.bg/")
+        legacy = CITY.key == "sofia" and source["code"] == "exploitation_certificates_legacy" and url in ("http://up.gis-sofia.bg/", "https://up.gis-sofia.bg/")
         if url is not None and not legacy:
             try:
                 parts = urlsplit(url)
                 port = parts.port
-                if not url.startswith("https://") or parts.scheme != "https" or parts.netloc.split("@")[-1].split(":")[0] != "nag.sofia.bg" or any(ord(char) <= 32 for char in url) or parts.username is not None or parts.password is not None or (port is not None and not 1 <= port <= 65535):
+                if not url.startswith("https://") or parts.scheme != "https" or parts.netloc.split("@")[-1].split(":")[0] not in CITY.register_hosts or any(ord(char) <= 32 for char in url) or parts.username is not None or parts.password is not None or (port is not None and not 1 <= port <= 65535):
                     raise ValueError("Registry source URL is outside the official HTTPS host")
             except ValueError as error:
                 raise ValueError("Registry source URL is invalid") from error

@@ -141,7 +141,7 @@ class ParcelCatalogueApiTests(unittest.TestCase):
         source, replaced = re.subn(r'\$pdo = new PDO\(\$dsn,.*?\n    \]\);', '$pdo = new FixturePDO();', source, count=1, flags=re.S)
         self.assertEqual(replaced, 1, 'Only the external connection constructor is substituted')
         (self.root / 'api.php').write_text(source, encoding='utf-8')
-        for name in ['boundary-data.php', 'parcel-catalogue.php']: shutil.copyfile(ROOT / 'public' / name, self.root / name)
+        for name in ['city.php', 'boundary-data.php', 'parcel-catalogue.php']: shutil.copyfile(ROOT / 'public' / name, self.root / name)
         (self.root / 'fixture.php').write_text(PDO_FIXTURE, encoding='utf-8')
         (self.private / 'config.php').write_text("<?php return ['host'=>'fixture','database'=>'fixture','port'=>3306,'username'=>'fixture','password'=>'fixture'];", encoding='utf-8')
 

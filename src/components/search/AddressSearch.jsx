@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Loader2, MapPin, Search, X } from 'lucide-react';
+import { CITY } from '@/lib/city';
 import { addressApi } from '@/api/addressApi';
 import { useI18n } from '@/lib/i18n';
 
@@ -7,7 +8,7 @@ function streetOnlyQuery(value) {
   // Offer a user-controlled fallback only for a simple street + house number.
   // Block numbers, entrances, floors and apartment numbers are not street numbers.
   if (/(?:^|\s)(?:бл\.?|блок|ж\.?\s*к\.?|кв\.?|квартал|вх\.?|вход|ет\.?|етаж|ап\.?|апартамент)(?:\s|\.|$)/iu.test(value)) return null;
-  const city = value.match(/(?:,\s*|\s+)(?:София|Sofia)(?:\s*,\s*(?:България|Bulgaria))?\s*$/iu);
+  const city = value.match(/(?:,\s*|\s+)(?:София|Sofia|Бургас|Burgas)(?:\s*,\s*(?:България|Bulgaria))?\s*$/iu);
   const suffix = city ? value.slice(city.index) : '';
   const street = (city ? value.slice(0, city.index) : value).trim();
   if (street.includes(',')) return null;
@@ -123,11 +124,11 @@ export default function AddressSearch({ onSelectLocation, selectedLocation = nul
         <MapPin size={17} aria-hidden="true" />
         <h2 className="text-sm font-semibold">{pick('Намери адрес', 'Find an address')}</h2>
       </div>
-      <p className="mb-3 text-xs leading-relaxed text-slate-600">{pick('Въведете улица и номер в София, за да се придвижите до мястото.', 'Enter a Sofia street and house number to move the map to that location.')}</p>
+      <p className="mb-3 text-xs leading-relaxed text-slate-600">{pick(`Въведете улица и номер в ${CITY.bg}, за да се придвижите до мястото.`, 'Enter a ' + CITY.en + ' street and house number to move the map to that location.')}</p>
       <form onSubmit={submit}>
         <label className="search-input-wrap">
           <Search size={17} aria-hidden="true" />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={pick('Напр. ул. Алабин 20, София', 'e.g. 20 Alabin Street, Sofia')} aria-label={pick('Адрес в София', 'Address in Sofia')} aria-describedby={helpId} aria-invalid={tooLong || undefined} autoComplete="off" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={pick(CITY.addressExample.bg, CITY.addressExample.en)} aria-label={pick(`Адрес в ${CITY.bg}`, `Address in ${CITY.en}`)} aria-describedby={helpId} aria-invalid={tooLong || undefined} autoComplete="off" />
           {query && <button type="button" onClick={clear} aria-label={pick('Изчисти адреса', 'Clear address')}><X size={15} aria-hidden="true" /></button>}
         </label>
         <button type="submit" className="search-submit" disabled={!canSubmit}>
@@ -140,7 +141,7 @@ export default function AddressSearch({ onSelectLocation, selectedLocation = nul
       {providerError || provider?.enabled === false ? <div className="mt-2 text-xs leading-relaxed text-slate-600" role="status"><p>{pick('Търсенето по адрес временно не е достъпно.', 'Address search is temporarily unavailable.')}</p><button type="button" className="min-h-11 text-emerald-800 underline underline-offset-2" onClick={() => setProviderRevision((value) => value + 1)}>{pick('Опитай отново', 'Retry')}</button></div> : !provider && <p className="mt-2 text-xs text-slate-500" role="status">{pick('Подготовка на търсенето по адрес…', 'Preparing address search…')}</p>}
       {tooLong && <p className="mt-2 text-xs text-red-700" role="status">{pick('Адресът може да съдържа до 160 знака.', 'The address can contain up to 160 characters.')}</p>}
       {submittedQuery && <div className="mt-3" aria-live="polite" aria-busy={loading}>
-        {loading ? <p className="flex items-center gap-2 text-xs text-emerald-800" role="status"><Loader2 size={14} className="animate-spin" aria-hidden="true" />{pick('Търсене на адрес в София…', 'Looking up a Sofia address…')}</p>
+        {loading ? <p className="flex items-center gap-2 text-xs text-emerald-800" role="status"><Loader2 size={14} className="animate-spin" aria-hidden="true" />{pick(`Търсене на адрес в ${CITY.bg}…`, `Looking up a ${CITY.en} address…`)}</p>
           : error ? <p className="text-xs leading-relaxed text-red-700" role="alert">{errorText}</p>
             : results.length === 0 ? <>
               <p className="text-xs leading-relaxed text-slate-600">{pick('Не е намерен адрес. Опитайте с пълно име на улицата и номер. Някои адреси липсват в OpenStreetMap.', 'No address found. Try the full street name and house number. Some addresses are missing from OpenStreetMap.')}</p>

@@ -1,4 +1,6 @@
-export const DOCUMENT_FILTERS = ['exploitation_certificates', 'building_permits', 'projecting_visas', 'no_records'];
+import { CITY } from './city';
+
+export const DOCUMENT_FILTERS = ['exploitation_certificates', 'building_permits', 'projecting_visas', 'no_records'].filter((type) => type === 'no_records' || CITY.registers.includes(type));
 export const SEARCH_TERM_LIMIT = 8;
 export const SEARCH_TERM_LENGTH_LIMIT = 120;
 export const DOCUMENT_DATE_FILTERS = {
@@ -13,7 +15,7 @@ export const CADASTRE_FILTERS = {
   cadastrePropertyTypes: 'cadastre_property_types',
 };
 const CADASTRE_KEY_PATTERNS = {
-  cadastreDistricts: /^sofia-district-\d{2}$/,
+  cadastreDistricts: new RegExp(`^${CITY.key}-district-\\d{2}$`),
   cadastrePurposes: /^purpose-[a-f0-9]{16}$/,
   cadastreUses: /^use-[a-f0-9]{16}$/,
   cadastrePropertyTypes: /^property-[a-f0-9]{16}$/,
@@ -45,8 +47,8 @@ export function normalizePropertyFilters(value = {}) {
   const recordTypes = DOCUMENT_FILTERS.filter((type) => value.recordTypes?.includes(type));
   const noRecords = recordTypes.includes('no_records');
   const documentDates = Object.fromEntries(Object.keys(DOCUMENT_DATE_FILTERS).map((type) => [type, {
-    from: noRecords ? '' : validDate(value.documentDates?.[type]?.from),
-    to: noRecords ? '' : validDate(value.documentDates?.[type]?.to),
+    from: noRecords || !DOCUMENT_FILTERS.includes(type) ? '' : validDate(value.documentDates?.[type]?.from),
+    to: noRecords || !DOCUMENT_FILTERS.includes(type) ? '' : validDate(value.documentDates?.[type]?.to),
   }]));
   // A period always requires a document of its named type.
   const requiredTypes = Object.keys(documentDates).filter((type) => documentDates[type].from || documentDates[type].to);

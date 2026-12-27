@@ -18,6 +18,7 @@ from ftplib import FTP_TLS, error_perm
 from pathlib import Path
 from uuid import uuid4
 
+from city_profiles import CITY, PRIVATE_ROOT, ensure_city_directory
 from deploy_site_ftps import read_remote
 from refresh_cadastre import (
     MAX_MANIFEST_BYTES, MAX_INDEX_BYTES, MAX_SHARD_BYTES,
@@ -25,7 +26,7 @@ from refresh_cadastre import (
     validate_publish_tree, write_new,
 )
 
-PRIVATE = "/htdocs/private"
+PRIVATE = CITY.private
 ACTIVE = f"{PRIVATE}/cadastre-active.json"
 SNAPSHOTS = f"{PRIVATE}/cadastre-snapshots"
 # The envelope contains parsed JSON and the exact original JSON string. Quotes
@@ -164,9 +165,10 @@ def main():
         ftp.connect(credentials["FTP_HOST"], 21)
         ftp.login(credentials["FTP_USER"], credentials["FTP_PASSWORD"])
         ftp.prot_p()
-        protection = read_remote(ftp, f"{PRIVATE}/.htaccess", 16 * 1024).decode("utf-8")
+        protection = read_remote(ftp, f"{PRIVATE_ROOT}/.htaccess", 16 * 1024).decode("utf-8")
         if not any(re.fullmatch(r"(?:deny\s+from\s+all|require\s+all\s+denied)", line.strip(), re.IGNORECASE) for line in protection.splitlines()):
             raise ValueError("Private directory lacks HTTP access protection")
+        ensure_city_directory(ftp)
         if args.operation == "fetch":
             raw = pointer(ftp)
             manifest = check_manifest(json.loads(raw.decode("utf-8"))) if raw is not None else None
@@ -199,7 +201,7 @@ def main():
         if len(manifest_payload) > MAX_MANIFEST_BYTES or check_manifest(json.loads(manifest_payload.decode("utf-8"))) != candidate:
             raise ValueError("Local cadastral manifest changed during publication")
         activate(ftp, manifest_payload, previous)
-        print(f"Published complete cadastral snapshot: {candidate['parcel_count']:,} parcels from 24 official exports; earlier immutable files retained privately")
+        print(f"Published complete cadastral snapshot: {candidate['parcel_count']:,} parcels from {CITY.source_count} official export(s); earlier immutable files retained privately")
 
 
 if __name__ == "__main__":
