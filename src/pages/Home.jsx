@@ -506,10 +506,10 @@ export default function Home() {
 
   const sidebar = <>
     <div className="map-sidebar-toolbar">
-    <div className="map-dataset-switch" role="group" aria-label={lang === 'bg' ? 'Слой на картата' : 'Map layer'}>
+    {CITY.companies ? <div className="map-dataset-switch" role="group" aria-label={lang === 'bg' ? 'Слой на картата' : 'Map layer'}>
       <button type="button" aria-pressed={mapDataset === 'properties'} onClick={() => changeMapDataset('properties')}><MapPin size={16} aria-hidden="true" />{lang === 'bg' ? 'Имоти' : 'Properties'}</button>
-      {CITY.companies && <button type="button" aria-pressed={mapDataset === 'companies'} onClick={() => changeMapDataset('companies')}><Building2 size={16} aria-hidden="true" />{lang === 'bg' ? 'Фирми' : 'Companies'}</button>}
-    </div>
+      <button type="button" aria-pressed={mapDataset === 'companies'} onClick={() => changeMapDataset('companies')}><Building2 size={16} aria-hidden="true" />{lang === 'bg' ? 'Фирми' : 'Companies'}</button>
+    </div> : <p className="map-sidebar-title">{lang === 'bg' ? `Имоти в ${CITY.bg}` : `Properties in ${CITY.en}`}</p>}
     {!isMobile && <button type="button" className="map-sidebar-collapse" onClick={() => setSidebarCollapsed(true)} title={lang === 'bg' ? 'Скрий панела за по-голяма карта' : 'Hide the panel for a larger map'} aria-label={lang === 'bg' ? 'Скрий страничния панел' : 'Hide the side panel'} aria-controls="map-sidebar"><PanelLeftClose size={19} aria-hidden="true" /></button>}
     </div>
     <div hidden={mapDataset !== 'companies'}><CompanyMapPanel panelRef={companyPanel} draft={businessMapDraft} onDraftChange={setBusinessMapDraft} query={businessMapQuery} level={businessMapLevel} onLevelChange={changeBusinessMapLevel} onApply={applyBusinessMapQuery} onShowAll={() => applyBusinessMapQuery('', 'all')} data={businessViewport.data} loading={businessViewport.isLoading} error={businessViewport.apiError} onRetry={businessViewport.refetch} /></div>

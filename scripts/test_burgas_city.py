@@ -200,6 +200,30 @@ class BurgasRegisterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 registers.layout([heading, ['1', '2', '3']], 'building_permits')
 
+    def test_untitled_and_extra_columns(self):
+        resource = next(iter(registers.UNTITLED_LAYOUTS))
+        rows = [['', '№', 'дата', 'влязло в сила на', '', '', '', ''], ['1', 'И-1', '05.01.2024год.', '', 'Изгрев', 'Сграда', 'УПИ', 'пета']]
+        self.assertEqual(registers.layout(rows, 'building_permits', resource)[0][5], 'Обект')
+        with self.assertRaises(ValueError):
+            registers.layout(rows, 'building_permits')
+        head = ['№', 'Дата', 'Влязло в сила на', 'Издадено от /ДЦАУ/', 'Наименование на строежа', 'Местонахождение на строежа, административен адрес /', 'Възложител', 'Категория на строежа по ЗУТ', 'ЗП /кв.м./', 'РЗП /кв.м./', 'Платени такси', '', 'Забележка']
+        fields, _ = registers.layout([head], 'building_permits')
+        self.assertEqual([fields.get(i) for i in (8, 9, 10, 11, 12)], ['ЗП, кв.м', 'РЗП, кв.м', None, None, 'Забележка'])
+
+    def test_saved_capture_never_contains_person_names(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'data' / 'saved.json.gz'
+            registers.save(captured_registers(), path)
+            saved = registers.load(path)
+            text = json.dumps(saved, ensure_ascii=False)
+            self.assertNotIn('Димитров', text)
+            self.assertIn('БУРГОССТРОЙ', text)
+            again, _ = registers.build(saved, None)
+            direct, _ = registers.build(captured_registers(), None)
+            self.assertEqual({row['document_hash'] for row in again['documents']}, {row['document_hash'] for row in direct['documents']})
+            with self.assertRaises(ValueError):
+                registers.check_complete(saved)  # One year only is a gap.
+
     def test_missing_year_stops(self):
         rows = [{'name': f'Регистър на издадените разрешителни за строеж за {year}г.'} for year in range(2016, 2027) if year != 2020]
         with self.assertRaises(ValueError):
@@ -266,6 +290,7 @@ class BurgasApiTests(unittest.TestCase):
         feed = self.request(action='development', type='building_permits', date_from='2026-05-01')
         self.assertEqual(feed['totals']['documents'], 2, feed.get('error'))
         self.assertEqual(feed['items'][0]['issued_at'], '2026-12-02')
+        self.assertIn('07079.618.1', feed['items'][0]['address'])
 
     def test_cities_do_not_mix(self):
         self.assertIn('error', self.request(action='plot', id='68134.100.1'))

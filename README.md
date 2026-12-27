@@ -16,7 +16,9 @@ An InfinityFree-compatible React + PHP + MySQL website for looking up cadastral 
 
 ## Cities
 
-The map serves Sofia (default) and Burgas (`/?city=burgas`). Changing the city opens a clean page. **Refresh Burgas parcels and construction registers** captures the official parcel export and the municipal yearly registers, builds the three snapshots, exercises the real PHP API on them and, on `main` only, publishes under `private/cities/burgas/`. It also runs monthly. Pull requests run the same capture without credentials or publication.
+The map serves Sofia (default) and Burgas (`/?city=burgas`). Changing the city opens a clean page. **Refresh Burgas parcels and construction registers** captures the official parcel export, reads the saved municipal registers, builds the three snapshots, exercises the real PHP API on them and, on `main` only, publishes under `private/cities/burgas/`. It also runs monthly. Pull requests run the same capture without credentials or publication.
+
+The open-data portal refuses GitHub's servers, so the municipal registers are captured on an ordinary computer: run `python scripts/burgas_registers.py capture` and commit `scripts/data/burgas-registers.json.gz`. Natural persons' names are removed before the file is written. Committing a new file to `main` starts the Burgas refresh.
 
 To release a change that affects both code and Burgas data: run **Publish SofiaPermits website** first, then the Burgas workflow. Until both have run, Burgas reports that its data has not been published; Sofia is unaffected. Run the Burgas tests separately with `python scripts/test_burgas_city.py`, because one process works on one city.
 

@@ -12,9 +12,14 @@ on:
         required: true
       FTP_PASSWORD:
         required: true
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/data/burgas-registers.json.gz'
   pull_request:
     paths:
       - 'scripts/burgas_registers.py'
+      - 'scripts/data/burgas-registers.json.gz'
       - 'scripts/city_profiles.py'
       - 'scripts/cadastre-burgas-sources.json'
       - 'scripts/refresh_cadastre.py'
@@ -59,8 +64,6 @@ jobs:
         run: python scripts/refresh_cadastre.py --archives seed/burgas/archives --output seed/burgas/cadastre
       - name: Prepare full published parcel polygons
         run: python scripts/build_boundary_snapshot.py --catalogue scripts/cadastre-burgas-sources.json --archives seed/burgas/archives --output seed/burgas/boundaries
-      - name: Capture the municipal permit and commissioning registers
-        run: python scripts/burgas_registers.py capture --output seed/burgas/registers
       - name: Fetch previous published state
         if: github.ref == 'refs/heads/main'
         env:
@@ -71,11 +74,13 @@ jobs:
           python scripts/deploy_cadastre_ftps.py fetch --output seed/burgas/previous-cadastre.json
           python scripts/deploy_boundary_ftps.py fetch --output seed/burgas/previous-boundaries.json
           python scripts/deploy_registry_ftps.py fetch --output seed/burgas/previous-registry.json
-      - name: Merge registers with earlier observations
+      # data.egov.bg refuses GitHub's servers. The dated capture is made on an
+      # ordinary computer with `burgas_registers.py capture` and committed.
+      - name: Merge the saved municipal registers with earlier observations
         run: |
           previous=()
           if [ -f seed/burgas/previous-registry.json ]; then previous=(--previous seed/burgas/previous-registry.json); fi
-          python scripts/burgas_registers.py build --capture seed/burgas/registers "${previous[@]}" --output seed/burgas/registry
+          python scripts/burgas_registers.py build "${previous[@]}" --output seed/burgas/registry
       - name: Exercise the production API on the prepared city
         run: python scripts/check_city_api.py --cadastre seed/burgas/cadastre --boundaries seed/burgas/boundaries --registry seed/burgas/registry
       - name: Keep the prepared public city snapshot

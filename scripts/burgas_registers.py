@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Capture and merge Burgas Municipality construction registers.
 
-The municipality publishes yearly CSV files on data.egov.bg. This importer uses
-the portal's documented read-only JSON API with one paced request at a time. It
-stops when a listing, file or column layout is incomplete or unrecognized.
+The municipality publishes yearly CSV files on data.egov.bg. ``capture`` uses the
+portal's documented read-only JSON API with one paced request at a time. The
+portal refuses GitHub's servers, so run it on an ordinary computer and commit the
+saved file; the workflow builds from that dated file. A refusal is reported and
+never worked around. Incomplete or unrecognized listings, files and column
+layouts stop the import.
 
 Links use only a complete land-parcel identifier stated in the row. Building or
 apartment identifiers are not shortened to a parcel, and nothing is matched by
@@ -12,6 +15,7 @@ address. Names of natural persons in the older applicant columns are omitted.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -29,7 +33,7 @@ if os.environ.setdefault("PERMITS_CITY", "burgas") != "burgas":
     raise SystemExit("This importer only supports PERMITS_CITY=burgas")
 
 from build_registry_snapshot import (  # noqa: E402
-    MAX_LOCAL_BYTES, read_json, source_info, validate_snapshot, write_sharded_snapshot,
+    MAX_LOCAL_BYTES, parse_json, read_json, source_info, validate_snapshot, write_sharded_snapshot,
 )
 from registry_sources import BURGAS_ORGANISATION, CORE_CODES  # noqa: E402
 
@@ -49,6 +53,11 @@ MUNICIPALITY = "Община Бургас"
 LEGAL_FORM = re.compile(r"(?<![\w])(?:ЕООД|ООД|ЕАД|АД|КД|СД|КДА|АДСИЦ|ДЗЗД|ЕТ|ДП|ЕООДД)(?![\w])", re.IGNORECASE)
 PUBLIC_BODY = re.compile(r"(?:общин|министерств|агенци|държава|дирекци|областн|университет|училищ|гимнази|болниц|фондаци|сдружени|читалищ|църк|църкв|митрополи|епархи|централн|център|институт|етажна собственост|кооперац|предприяти|съюз|клуб|пристанищ|дружеств|фонд|банка|съвет|архив|театър|музе|посолств|консулств)", re.IGNORECASE)
 PERSON_INITIAL = re.compile(r"(?<!\w)[А-ЯA-Z][а-яa-z]?\s?\.\s?[А-ЯA-Z][\w-]{2,}")
+SAVED = Path(__file__).resolve().parent / "data" / "burgas-registers.json.gz"
+MAX_SAVED_BYTES = 8 * 1024 * 1024
+# This file titles only its first columns. Its cells follow the exact order of
+# the same office's 2023 and 2025 files, checked when it was first imported.
+UNTITLED_LAYOUTS = {"b4f0e1fc-327b-4fb0-bf97-117d5f37d3fa": {4: "Издател", 5: "Обект", 6: "Местоположение", 7: "Категория на строежа"}}
 WITHHELD = "Физическо лице — името не се показва"
 
 
@@ -65,7 +74,7 @@ def clean(value) -> str:
 
 
 def key(value) -> str:
-    return re.sub(r"\s*/\s*", "/", clean(value).casefold()).rstrip(" .:")
+    return re.sub(r"\s*/\s*", "/", clean(value).casefold()).rstrip(" .:/")
 
 
 class Portal:
@@ -147,8 +156,6 @@ def office(name: str) -> str | None:
 
 
 def capture(output: Path, delay: float) -> dict:
-    if output.exists():
-        raise ValueError("Use a new capture directory")
     portal = Portal(delay)
     organisation = portal.post("getOrganisationDetails", {"org_uri": BURGAS_ORGANISATION})["data"]
     if clean(organisation.get("name")) != ORGANISATION_NAME or type(organisation.get("id")) is not int:
@@ -176,9 +183,56 @@ def capture(output: Path, delay: float) -> dict:
             print(f"Captured {position}/{len(plan)} register files", flush=True)
     result = {"version": 1, "status": "complete", "captured_at": now(), "organisation": BURGAS_ORGANISATION,
               "expected_files": len(plan), "files": files}
-    output.mkdir(parents=True)
-    (output / "capture.json").write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    save(result, output)
     return result
+
+
+def without_names(captured: dict) -> dict:
+    """Remove natural persons' names before anything is stored or committed."""
+    for file in captured["files"]:
+        fields, start = layout(file["rows"], file["source_code"], file.get("resource", ""))
+        for position in [index for index, name in fields.items() if name in ("Възложител", "Забележка")]:
+            for row in file["rows"][start:]:
+                if position < len(row) and clean(row[position]):
+                    row[position] = public_applicant(clean(row[position])) if fields[position] == "Възложител" else public_note(clean(row[position]))
+    return captured
+
+
+def public_note(text: str) -> str:
+    return "Има забележка в регистъра" if PERSON_INITIAL.search(text) else text
+
+
+def save(captured: dict, output: Path) -> None:
+    payload = json.dumps(without_names(captured), ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    packed = gzip.compress(payload, 9, mtime=0)
+    if len(packed) > MAX_SAVED_BYTES:
+        raise ValueError("The saved register capture exceeds its size limit")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    pending = output.with_name(output.name + ".pending")
+    pending.write_bytes(packed)
+    pending.replace(output)
+
+
+def load(path: Path) -> dict:
+    if path.stat().st_size > MAX_SAVED_BYTES:
+        raise ValueError("The saved register capture exceeds its size limit")
+    with gzip.open(path, "rb") as handle:
+        payload = handle.read(MAX_LOCAL_BYTES + 1)
+    if len(payload) > MAX_LOCAL_BYTES:
+        raise ValueError("The saved register capture exceeds its processing limit")
+    return parse_json(payload.decode("utf-8"))
+
+
+def check_complete(captured: dict) -> None:
+    """The saved years must be gapless, wherever the capture was made."""
+    if captured.get("version") != 1 or captured.get("status") != "complete" or captured.get("organisation") != BURGAS_ORGANISATION or not isinstance(captured.get("files"), list) or len(captured["files"]) != captured.get("expected_files") or not captured["files"]:
+        raise ValueError("The Burgas register capture is incomplete")
+    if len({file["resource"] for file in captured["files"]}) != len(captured["files"]):
+        raise ValueError("The Burgas register capture repeats a file")
+    for code, first in (("building_permits", FIRST_PERMIT_YEAR), ("exploitation_certificates", FIRST_CERTIFICATE_YEAR)):
+        years = {file["year"] for file in captured["files"] if file["source_code"] == code}
+        if years != set(range(first, max(years, default=0) + 1)) or max(years) < datetime.fromisoformat(captured["captured_at"]).year - 1:
+            raise ValueError("The saved yearly registers have a gap or no recent year")
 
 
 def column(label: str, code: str) -> str | None:
@@ -206,8 +260,12 @@ def column(label: str, code: str) -> str | None:
         return "Категория на строежа"
     if text == "възложител":
         return "Възложител"
-    if text.startswith("зп"):
-        return "ЗП, РЗП"
+    if text in ("зп, рзп", "зп/кв.м", "рзп/кв.м"):
+        return {"зп, рзп": "ЗП, РЗП", "зп/кв.м": "ЗП, кв.м", "рзп/кв.м": "РЗП, кв.м"}[text]
+    if text == "забележка":
+        return "Забележка"
+    if text == "платени такси":
+        return None  # An administrative fee is not evidence about the plot.
     if "жилища" in text:
         return "Жилища и паркоместа"
     raise ValueError(f"Unrecognized register heading: {clean(label)}")
@@ -221,7 +279,7 @@ def is_heading(row: list) -> bool:
     return bool(cells) and (all(cell in HEADING_MARKERS or cell.startswith("регистър на ") for cell in cells) or "местонахождение" in " ".join(cells) and any(cell in ("наименование на строежа", "строеж") for cell in cells))
 
 
-def layout(rows: list[list], code: str) -> tuple[dict[int, str], int]:
+def layout(rows: list[list], code: str, resource: str = "") -> tuple[dict[int, str], int]:
     fields, start = {}, 0
     for row in rows[:8]:
         if any(clean(value) for value in row) and not is_heading(row):
@@ -236,6 +294,10 @@ def layout(rows: list[list], code: str) -> tuple[dict[int, str], int]:
                 raise ValueError("Two headings claim one register column")
             fields[position] = name
         start += 1
+    for position, name in UNTITLED_LAYOUTS.get(resource, {}).items():
+        if position in fields or name in fields.values():
+            raise ValueError("A register with a known untitled layout has changed")
+        fields[position] = name
     required = {"Обект", "Местоположение"} | ({"№", "Дата"} if code == "building_permits" else {"Удостоверение"})
     if not required.issubset(fields.values()):
         raise ValueError(f"A register lacks required columns: {sorted(required - set(fields.values()))}")
@@ -276,7 +338,7 @@ def documents(file: dict, captured_at: str, stats: Counter) -> list[dict]:
     code, year = file["source_code"], file["year"]
     captured = datetime.fromisoformat(captured_at).date()
     try:
-        fields, start = layout(file["rows"], code)
+        fields, start = layout(file["rows"], code, file.get("resource", ""))
     except ValueError as error:
         raise ValueError(f"{file['name']} {year}: {error}") from error
     centre = office(file["name"]) if code == "building_permits" else None
@@ -292,6 +354,8 @@ def documents(file: dict, captured_at: str, stats: Counter) -> list[dict]:
             continue
         if "Възложител" in values:
             values["Възложител"] = public_applicant(values["Възложител"])
+        if "Забележка" in values:
+            values["Забележка"] = public_note(values["Забележка"])
         identity = values.get("Удостоверение" if code == "exploitation_certificates" else "№")
         if code == "exploitation_certificates":
             values["Издател"] = MUNICIPALITY
@@ -321,8 +385,6 @@ def documents(file: dict, captured_at: str, stats: Counter) -> list[dict]:
 
 
 def build(captured: dict, previous: dict | None) -> tuple[dict, dict]:
-    if captured.get("version") != 1 or captured.get("status") != "complete" or captured.get("organisation") != BURGAS_ORGANISATION or len(captured.get("files", [])) != captured.get("expected_files"):
-        raise ValueError("The Burgas register capture is incomplete")
     captured_at = captured["captured_at"]
     day = datetime.fromisoformat(captured_at).date().isoformat()
     kept = {} if previous is None else {(row["source_code"], row["document_hash"]): row for row in previous["documents"]}
@@ -351,10 +413,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     first = commands.add_parser("capture")
-    first.add_argument("--output", type=Path, required=True)
+    first.add_argument("--output", type=Path, default=SAVED)
     first.add_argument("--delay", type=float, default=1.3)
+    third = commands.add_parser("import", help="Store a JSON capture downloaded from the portal's API in a browser")
+    third.add_argument("--input", type=Path, required=True)
+    third.add_argument("--output", type=Path, default=SAVED)
     second = commands.add_parser("build")
-    second.add_argument("--capture", type=Path, required=True)
+    second.add_argument("--capture", type=Path, default=SAVED)
     second.add_argument("--previous", type=Path)
     second.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -362,10 +427,19 @@ def main() -> None:
         result = capture(args.output, args.delay)
         print(f"Complete capture: {len(result['files'])} files")
         return
+    if args.command == "import":
+        captured = read_json(args.input, MAX_LOCAL_BYTES)
+        check_complete(captured)
+        save(captured, args.output)
+        print(f"Stored {len(captured['files'])} files without personal names: {args.output}")
+        return
     previous = read_json(args.previous, MAX_LOCAL_BYTES) if args.previous else None
     if previous is not None and previous.get("documents") == [] and "version" not in previous:
         previous = None  # The publisher confirmed that this city has no earlier data.
-    snapshot, stats = build(read_json(args.capture / "capture.json", MAX_LOCAL_BYTES), previous)
+    captured = load(args.capture)
+    check_complete(captured)
+    print(f"Registers as captured on {captured['captured_at']}")
+    snapshot, stats = build(captured, previous)
     manifest, size = write_sharded_snapshot(snapshot, args.output)
     parcels = {plot for row in snapshot["documents"] for plot in row["cadastral_ids"]}
     print(json.dumps({"documents": len(snapshot["documents"]), "parcels": len(parcels), "shards": len(manifest["documents"]), "bytes": size, "rows": stats}, ensure_ascii=False))
