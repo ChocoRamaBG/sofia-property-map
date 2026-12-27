@@ -66,6 +66,12 @@ PROFILES = {
         district_field="ekattefn", district_from_label=r"(гр\. Бургас) \(07079\)",
         catalogue="cadastre-burgas-sources.json", bounds=(27, 42, 28, 43), private=f"{PRIVATE_ROOT}/cities/burgas",
         register_hosts=("data.egov.bg",)),
+    "pleven": City(
+        key="pleven", ekatte="56722", label_bg="гр. Плевен", source_count=1, source_prefix="pleven-district",
+        label_prefix="", label_pattern=r"гр\. Плевен \(56722\)",
+        district_field="ekattefn", district_from_label=r"(гр\. Плевен) \(56722\)",
+        catalogue="cadastre-pleven-sources.json", bounds=(24, 43, 25, 44), private=f"{PRIVATE_ROOT}/cities/pleven",
+        register_hosts=("pleven.bg",)),
 }
 
 

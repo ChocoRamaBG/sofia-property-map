@@ -58,9 +58,30 @@ BURGAS_SOURCES = {
 }
 BURGAS_CORE_CODES = ("building_permits", "exploitation_certificates")
 
+# Pleven publishes yearly Excel files on its own site, also without design visas.
+PLEVEN_PAGES = {
+    "building_permits": "https://pleven.bg/bg/publichni-registri/razresheniya-za-stroezh-do-30062017g",
+    "exploitation_certificates": "https://pleven.bg/bg/registar-za-izdadenite-udostovereniya-za-vavezhdane-v-eksploatatsiya/registar-za-izdadenite-udostovereniya-za-vavezhdane-v-eksploatatsiya",
+}
+PLEVEN_SOURCES = {
+    "building_permits": {
+        "label_bg": "Община Плевен — регистър на издадените разрешения за строеж",
+        "label_en": "Pleven Municipality building permits register",
+        "source_url": PLEVEN_PAGES["building_permits"],
+        "columns": [],
+    },
+    "exploitation_certificates": {
+        "label_bg": "Община Плевен — удостоверения за въвеждане в експлоатация",
+        "label_en": "Pleven Municipality certificates for putting buildings into use",
+        "source_url": PLEVEN_PAGES["exploitation_certificates"],
+        "columns": [],
+    },
+}
+
 SOURCES, CORE_CODES = {
     "sofia": (SOFIA_SOURCES, SOFIA_CORE_CODES),
     "burgas": (BURGAS_SOURCES, BURGAS_CORE_CODES),
+    "pleven": (PLEVEN_SOURCES, BURGAS_CORE_CODES),
 }[CITY.key]
 
 

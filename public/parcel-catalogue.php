@@ -95,6 +95,10 @@ function parcel_catalogue_flags(PDO $pdo, ?array $registry): array {
 }
 
 function parcel_catalogue_document_match(string $id, ?array $registry, array $flags, array $filter): bool {
+    foreach ($filter['exclude_types'] as $type) {
+        $key = ['building_permits' => 'has_building_permit', 'projecting_visas' => 'has_projecting_visa', 'exploitation_certificates' => 'has_exploitation_certificate'][$type];
+        if (!empty($flags[$id][$key])) return false;
+    }
     if ($registry !== null) return registry_id_matches_filter($id, $registry, $filter);
     if ($filter['advanced']) throw new FilterUnavailableException('Advanced document filters require the registry snapshot.');
     if ($filter['record_types'] === []) return true;

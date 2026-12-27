@@ -23,6 +23,7 @@ const ADDRESS_QUERY_VERSION = 'sofia-street-prefix-v2';
 const ADDRESS_CITIES = [
     'sofia' => ['south' => 42.45, 'north' => 42.90, 'west' => 23.05, 'east' => 23.65, 'name' => 'София', 'pattern' => '/(?:\bsofia\b|софия)/iu'],
     'burgas' => ['south' => 42.38, 'north' => 42.72, 'west' => 27.25, 'east' => 27.65, 'name' => 'Бургас', 'pattern' => '/(?:\bburgas\b|бургас)/iu'],
+    'pleven' => ['south' => 43.33, 'north' => 43.50, 'west' => 24.48, 'east' => 24.76, 'name' => 'Плевен', 'pattern' => '/(?:\bpleven\b|плевен)/iu'],
 ];
 
 function address_respond(array $body, int $status = 200, ?int $retryAfter = null): void {

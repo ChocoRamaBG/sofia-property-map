@@ -9,7 +9,7 @@ import { CITY } from '@/lib/city';
 import DocumentPeriods from './DocumentPeriods';
 import './RegisterFilters.css';
 
-const EMPTY_FILTERS = { searchTerms: [], searchMatch: 'all', recordTypes: [], match: 'any', district: '', descriptionTag: '', dateFrom: '', dateTo: '', hasAddress: false, areaMin: '', areaMax: '', cadastreDistricts: [], cadastrePurposes: [], cadastreUses: [], cadastrePropertyTypes: [] };
+const EMPTY_FILTERS = { searchTerms: [], searchMatch: 'all', recordTypes: [], excludeTypes: [], match: 'any', district: '', descriptionTag: '', dateFrom: '', dateTo: '', hasAddress: false, areaMin: '', areaMax: '', cadastreDistricts: [], cadastrePurposes: [], cadastreUses: [], cadastrePropertyTypes: [] };
 const DOCUMENT_ORDER = ['building_permits', 'projecting_visas', 'exploitation_certificates'];
 const DOCUMENT_TYPES = REGISTER_FILTERS.filter((code) => CITY.registers.includes(code)).sort((a, b) => DOCUMENT_ORDER.indexOf(a) - DOCUMENT_ORDER.indexOf(b));
 const CADASTRAL_FACETS = [
@@ -19,6 +19,11 @@ const CADASTRAL_FACETS = [
   { field: 'cadastreUses', options: 'uses', label: 'filter.cadastreUse' },
   { field: 'cadastrePropertyTypes', options: 'property_types', label: 'filter.cadastrePropertyType' },
 ];
+export const EXCLUDED_LABELS = {
+  exploitation_certificates: ['Без Акт 16', 'No Act 16'],
+  projecting_visas: ['Без виза за проектиране', 'No design visa'],
+  building_permits: ['Без разрешение за строеж', 'No building permit'],
+};
 const emptyDocumentDates = () => Object.fromEntries(DOCUMENT_TYPES.map((type) => [type, { from: '', to: '' }]));
 
 function useActiveDisclosure(activeKey) {
@@ -96,13 +101,17 @@ export default function RegisterFilters({ value, onChange, counts, options, onOp
       dateFrom: '', dateTo: '',
     });
   };
+  const toggleExcluded = (code) => update({
+    excludeTypes: filters.excludeTypes.includes(code) ? filters.excludeTypes.filter((type) => type !== code) : [...filters.excludeTypes, code],
+    recordTypes: selectedTypes.filter((type) => type !== code), documentDates: { ...filters.documentDates, [code]: { from: '', to: '' } },
+  });
   const toggleType = (code) => {
     if (code === 'no_records') {
       onChange({ ...EMPTY_FILTERS, searchTerms: filters.searchTerms, searchMatch: filters.searchMatch, recordTypes: noRecords ? [] : ['no_records'], documentDates: emptyDocumentDates(), areaMin: filters.areaMin, areaMax: filters.areaMax, ...Object.fromEntries(CADASTRAL_FACETS.map(({ field }) => [field, filters[field]])) });
       return;
     }
     const next = selectedTypes.includes(code) ? selectedTypes.filter((type) => type !== code) : [...selectedTypes, code];
-    update({ recordTypes: next, match: next.length < 2 ? 'any' : filters.match, documentDates: selectedTypes.includes(code) ? { ...filters.documentDates, [code]: { from: '', to: '' } } : filters.documentDates });
+    update({ recordTypes: next, excludeTypes: filters.excludeTypes.filter((type) => type !== code), match: next.length < 2 ? 'any' : filters.match, documentDates: selectedTypes.includes(code) ? { ...filters.documentDates, [code]: { from: '', to: '' } } : filters.documentDates });
   };
   const sourceCount = (code) => code === 'exploitation_certificates' ? counts?.plots_with_exploitation_certificate : code === 'no_records' ? counts?.plots_without_records ?? counts?.plots_by_source?.no_records : counts?.plots_by_source?.[code];
   const typeOption = (code) => (
@@ -117,6 +126,7 @@ export default function RegisterFilters({ value, onChange, counts, options, onOp
   const chips = [
     ...CADASTRAL_FACETS.flatMap((facet) => filters[facet.field].map((key) => ({ key: facet.field + '-' + key, label: t('filter.cadastreChip', { field: t(facet.label), value: cadastralChipValue(cadastralOptions?.[facet.options]?.find((option) => String(option.key) === key), key, t) }), remove: () => update({ [facet.field]: filters[facet.field].filter((item) => item !== key) }) }))),
     ...filters.recordTypes.map((code) => ({ key: code, label: t('filter.chip.' + code), remove: () => toggleType(code) })),
+    ...filters.excludeTypes.map((code) => ({ key: 'exclude-' + code, label: EXCLUDED_LABELS[code][lang === 'bg' ? 0 : 1], remove: () => toggleExcluded(code) })),
     ...(filters.district ? [{ key: 'district', label: t('filter.districtChip', { district: districts.find((item) => item.key === filters.district)?.label || filters.district }), remove: () => update({ district: '' }) }] : []),
     ...(filters.descriptionTag ? [{ key: 'description', label: descriptions.find((item) => item.key === filters.descriptionTag)?.label || filters.descriptionTag, remove: () => update({ descriptionTag: '' }) }] : []),
     ...DOCUMENT_TYPES.flatMap((type) => {
@@ -147,6 +157,10 @@ export default function RegisterFilters({ value, onChange, counts, options, onOp
         <div className="filter-options">{DOCUMENT_TYPES.map(typeOption)}</div>
         <div className="filter-no-records-wrap">{typeOption('no_records')}</div>
         {noRecords && <p className="filter-selection-help">{pick('Кадастралните условия и площта се запазват. Документните условия са изключени.', 'Cadastral conditions and area are retained. Document conditions are cleared.')}</p>}
+      </fieldset>
+      <fieldset className="filter-exclusions" disabled={noRecords}>
+        <legend>{pick('Имотът НЯМА', 'The plot does NOT have')}</legend>
+        <div>{DOCUMENT_TYPES.slice().reverse().map((code) => <label key={code}><input type="checkbox" checked={filters.excludeTypes.includes(code)} onChange={() => toggleExcluded(code)} /><span>{EXCLUDED_LABELS[code][lang === 'bg' ? 0 : 1]}</span></label>)}</div>
       </fieldset>
       {selectedTypes.length > 1 && <div className="filter-match">
         <span id={id + '-match-label'}>{t('filter.matchLabel')}</span>

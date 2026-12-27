@@ -128,6 +128,12 @@ function map_filter_params(): array {
     elseif (in_array('all', $types, true)) throw new InvalidArgumentException('Select all records or specific register types.');
     $match = optional_filter_string('match', 10) ?? 'any';
     if (!in_array($match, ['any', 'all'], true)) throw new InvalidArgumentException('Invalid filter matching mode.');
+    // Plots with any linked document of these types, from any date, are left out.
+    $excluded = array_values(array_unique(array_filter(explode(',', optional_filter_string('exclude_types', 120) ?? ''), 'strlen')));
+    foreach ($excluded as $type) {
+        if (!in_array($type, ['exploitation_certificates', 'building_permits', 'projecting_visas'], true) || in_array($type, $types, true)) throw new InvalidArgumentException('Invalid excluded register type.');
+    }
+    if ($excluded !== [] && $types === ['no_records']) throw new InvalidArgumentException('Properties without linked records cannot also exclude a document type.');
     $district = optional_filter_string('district', 200);
     $descriptionTag = optional_filter_string('description_tag', 40);
     if ($descriptionTag !== null && !in_array($descriptionTag, ['housing', 'business', 'infrastructure', 'public', 'parking'], true)) {
@@ -161,7 +167,7 @@ function map_filter_params(): array {
     if (in_array('no_records', $types, true) && (count($types) !== 1 || $advanced)) {
         throw new InvalidArgumentException('Properties without linked records cannot be combined with document filters.');
     }
-    return ['record_types' => $types, 'match' => $match, 'district' => $district, 'description_tag' => $descriptionTag,
+    return ['record_types' => $types, 'exclude_types' => $excluded, 'match' => $match, 'district' => $district, 'description_tag' => $descriptionTag,
         'date_from' => $legacyDateRange['from'], 'date_to' => $legacyDateRange['to'], 'document_dates' => $documentDates,
         'has_address' => $address === '1', 'advanced' => $advanced,
         'area_min_m2' => $areaMin, 'area_max_m2' => $areaMax, 'area_active' => $areaActive,
@@ -1517,6 +1523,7 @@ try {
     $parcelCatalogue = load_parcel_catalogue_snapshot();
     if (!city_is_default() && ($parcelCatalogue === null || $cadastre === null)) throw new FilterUnavailableException('The data for this city has not been published yet.');
     if ($filter !== null) validate_cadastre_filter_selection($cadastre, $filter);
+    if ($filter !== null && $filter['exclude_types'] !== [] && $parcelCatalogue === null) throw new FilterUnavailableException('Excluding a document type requires the official parcel catalogue.');
     if ($action === 'boundaries') {
         require_once __DIR__ . '/boundary-data.php';
         try {
