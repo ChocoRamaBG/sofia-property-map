@@ -4,7 +4,7 @@ const ADDRESS_API_URL = import.meta.env.VITE_ADDRESS_API_URL || './geocode.php';
 
 function lookupQuery(query) {
   const original = query.trim();
-  const normalized = original.replace(/(\p{L})([0-9]{1,4}(?:[a-zа-я])?)(?=\s*(?:[,;]\s*(?:София|Sofia|Бургас|Burgas)(?:\s*,\s*(?:България|Bulgaria))?)?\s*$)/iu, '$1 $2');
+  const normalized = original.replace(/(\p{L})([0-9]{1,4}(?:[a-zа-я])?)(?=\s*(?:[,;]\s*(?:София|Sofia|Бургас|Burgas|Плевен|Pleven)(?:\s*,\s*(?:България|Bulgaria))?)?\s*$)/iu, '$1 $2');
   return Array.from(normalized).length <= 160 ? normalized : original;
 }
 

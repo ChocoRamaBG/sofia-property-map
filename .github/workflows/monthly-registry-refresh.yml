@@ -24,8 +24,8 @@ jobs:
     uses: ./.github/workflows/refresh-boundaries.yml
     secrets: inherit
 
-  burgas:
-    uses: ./.github/workflows/refresh-burgas.yml
+  cities:
+    uses: ./.github/workflows/refresh-cities.yml
     secrets: inherit
 
   business-addresses:

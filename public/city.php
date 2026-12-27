@@ -11,6 +11,9 @@ const CITY_PROFILES = [
     'burgas' => ['key' => 'burgas', 'ekatte' => '07079', 'source_count' => 1, 'source_prefix' => 'burgas-district',
         'directory' => '/private/cities/burgas', 'caption' => '/^(гр\. Бургас) \(07079\)$/u', 'register_host' => 'data.egov.bg',
         'registers' => ['building_permits', 'exploitation_certificates']],
+    'pleven' => ['key' => 'pleven', 'ekatte' => '56722', 'source_count' => 1, 'source_prefix' => 'pleven-district',
+        'directory' => '/private/cities/pleven', 'caption' => '/^(гр\. Плевен) \(56722\)$/u', 'register_host' => 'pleven.bg',
+        'registers' => ['building_permits', 'exploitation_certificates']],
 ];
 
 function city_profile(): array {

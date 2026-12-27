@@ -21,7 +21,7 @@ const CADASTRE_KEY_PATTERNS = {
   cadastrePropertyTypes: /^property-[a-f0-9]{16}$/,
 };
 const DESCRIPTION_TAGS = ['housing', 'business', 'infrastructure', 'public', 'parking'];
-const FILTER_QUERY_KEYS = ['record_type', 'record_types', 'match', 'district', 'date_from', 'date_to', 'has_address', 'description_tag', 'area_min_m2', 'area_max_m2', 'search_terms', 'search_match',
+const FILTER_QUERY_KEYS = ['record_type', 'record_types', 'exclude_types', 'match', 'district', 'date_from', 'date_to', 'has_address', 'description_tag', 'area_min_m2', 'area_max_m2', 'search_terms', 'search_match',
   ...Object.values(CADASTRE_FILTERS),
   ...Object.values(DOCUMENT_DATE_FILTERS).flatMap((prefix) => [prefix + '_date_from', prefix + '_date_to'])];
 
@@ -56,6 +56,8 @@ export function normalizePropertyFilters(value = {}) {
     searchTerms: normalizeSearchTerms(value.searchTerms),
     searchMatch: value.searchMatch === 'any' ? 'any' : 'all',
     recordTypes: noRecords ? ['no_records'] : DOCUMENT_FILTERS.filter((type) => recordTypes.includes(type) || requiredTypes.includes(type)),
+    // A plot cannot be required to have and to lack the same document type.
+    excludeTypes: noRecords ? [] : DOCUMENT_FILTERS.filter((type) => type !== 'no_records' && value.excludeTypes?.includes(type) && !recordTypes.includes(type) && !requiredTypes.includes(type)),
     match: value.match === 'all' ? 'all' : 'any',
     district: noRecords ? '' : String(value.district || '').trim(),
     dateFrom: noRecords ? '' : validDate(value.dateFrom),
@@ -77,6 +79,7 @@ export function propertyFilterParams(value) {
     ...(filters.searchTerms.length ? { search_terms: JSON.stringify(filters.searchTerms) } : {}),
     ...(filters.searchMatch === 'any' && filters.searchTerms.length > 1 ? { search_match: 'any' } : {}),
     ...(filters.recordTypes.length ? { record_types: filters.recordTypes.join(',') } : {}),
+    ...(filters.excludeTypes.length ? { exclude_types: filters.excludeTypes.join(',') } : {}),
     ...(filters.match === 'all' && filters.recordTypes.length > 1 ? { match: 'all' } : {}),
     ...(filters.district ? { district: filters.district } : {}),
     ...(filters.dateFrom ? { date_from: filters.dateFrom } : {}),
@@ -95,7 +98,7 @@ export function propertyFilterParams(value) {
 
 export function activeFilterCount(value) {
   const filters = normalizePropertyFilters(value);
-  return filters.recordTypes.length + Number(Boolean(filters.district)) + Number(Boolean(filters.dateFrom || filters.dateTo)) + Number(filters.hasAddress) + Number(Boolean(filters.descriptionTag))
+  return filters.recordTypes.length + filters.excludeTypes.length + Number(Boolean(filters.district)) + Number(Boolean(filters.dateFrom || filters.dateTo)) + Number(filters.hasAddress) + Number(Boolean(filters.descriptionTag))
     + Object.values(filters.documentDates).filter((range) => range.from || range.to).length
     + Number(filters.areaMin !== '' || filters.areaMax !== '')
     + Object.keys(CADASTRE_FILTERS).filter((field) => filters[field].length).length
@@ -127,7 +130,7 @@ export function readPropertyFilters() {
   try { searchTerms = JSON.parse(params.get('search_terms') || '[]'); } catch { /* Malformed URL data is not a submitted phrase. */ }
   return normalizePropertyFilters({
     searchTerms, searchMatch: params.get('search_match'),
-    recordTypes: types.split(','), match: params.get('match'), district: params.get('district'),
+    recordTypes: types.split(','), excludeTypes: (params.get('exclude_types') || '').split(','), match: params.get('match'), district: params.get('district'),
     dateFrom: params.get('date_from'), dateTo: params.get('date_to'),
     documentDates: Object.fromEntries(Object.entries(DOCUMENT_DATE_FILTERS).map(([type, prefix]) => [type, {
       from: params.get(prefix + '_date_from'), to: params.get(prefix + '_date_to'),

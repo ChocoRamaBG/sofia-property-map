@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "catalogue_url": "https://kais.cadastre.bg/bg/OpenData",
+  "sources": [
+    {
+      "label_bg": "гр. Плевен (56722)",
+      "download_path": "/bg/OpenData/Download?path=област Плевен/община Плевен/гр. Плевен (56722)/поземлени имоти.zip",
+      "published_at": "09.12.2026 22:05:25",
+      "size_label": "5.47 MB"
+    }
+  ]
+}

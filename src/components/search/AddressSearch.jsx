@@ -8,7 +8,7 @@ function streetOnlyQuery(value) {
   // Offer a user-controlled fallback only for a simple street + house number.
   // Block numbers, entrances, floors and apartment numbers are not street numbers.
   if (/(?:^|\s)(?:бл\.?|блок|ж\.?\s*к\.?|кв\.?|квартал|вх\.?|вход|ет\.?|етаж|ап\.?|апартамент)(?:\s|\.|$)/iu.test(value)) return null;
-  const city = value.match(/(?:,\s*|\s+)(?:София|Sofia|Бургас|Burgas)(?:\s*,\s*(?:България|Bulgaria))?\s*$/iu);
+  const city = value.match(/(?:,\s*|\s+)(?:София|Sofia|Бургас|Burgas|Плевен|Pleven)(?:\s*,\s*(?:България|Bulgaria))?\s*$/iu);
   const suffix = city ? value.slice(city.index) : '';
   const street = (city ? value.slice(0, city.index) : value).trim();
   if (street.includes(',')) return null;
