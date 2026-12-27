@@ -1473,16 +1473,19 @@ function keyword_search_response(PDO $pdo, ?array $registry, array $ids, array $
 }
 
 function registry_plot_sources(string $id, array $registry): array {
+    require_once __DIR__ . '/development-data.php';
     $grouped = [];
     foreach (registry_document_iterator($registry, $id) as $document) {
         $code = $document['source_code'];
         $source = $registry['sources'][$code];
         if (!isset($grouped[$code])) $grouped[$code] = array_merge(public_source($source), ['documents' => []]);
         $fallback = ($document['snapshot_file'] ?? null) === ($source['snapshot_file'] ?? null) ? $source['snapshot_date'] : null;
+        $fields = development_fields($document);
         $grouped[$code]['documents'][] = [
             'id' => $document['document_hash'], 'record_key' => $document['record_key'] ?? null,
             'snapshot_date' => array_key_exists('snapshot_date', $document) ? $document['snapshot_date'] : document_snapshot_date($document['snapshot_file'] ?? null, $fallback),
             'issued_at' => $document['issued_at'] ?? null,
+            'companies' => array_merge(development_investors($fields), development_supervisors($fields)),
             'raw_fields' => $document['raw_fields'],
         ];
     }

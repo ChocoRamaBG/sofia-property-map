@@ -88,7 +88,6 @@ export default function Home() {
   const [boundaryRevision, setBoundaryRevision] = useState(0);
   const [query, setQuery] = useState('');
   const [searchResponse, setSearchResponse] = useState(null);
-  const [businessSearchState, setBusinessSearchState] = useState({});
   const [searchError, setSearchError] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -313,10 +312,10 @@ export default function Home() {
         else pendingMapNavigation.current = { kind: 'bounds', bounds: saved.bounds, generation: navigationGeneration.current };
       }
       sidebarScroll.current?.scrollTo({ top: saved.scrollTop, behavior: 'instant' });
-      const list = searchPanel.current?.querySelector(saved.business ? '.business-address-search-results ul' : '.search-results ul');
+      const list = searchPanel.current?.querySelector('.search-results ul');
       list?.scrollTo({ top: saved.listScrollTop, behavior: 'instant' });
-      const resultButton = Array.from(list?.querySelectorAll(saved.business ? '[data-business-result-id]' : '[data-search-result-id]') || [])
-        .find((button) => (saved.business ? button.dataset.businessResultId : button.dataset.searchResultId) === saved.resultId);
+      const resultButton = Array.from(list?.querySelectorAll('[data-search-result-id]') || [])
+        .find((button) => button.dataset.searchResultId === saved.resultId);
       (resultButton || searchPanel.current?.querySelector('input'))?.focus({ preventScroll: true });
       if (!isMobile) returningToSearch.current = false;
     });
@@ -344,6 +343,13 @@ export default function Home() {
     setReturnToDevelopment(true); changeWorkspace('map');
     mapRef.current?.setView(INITIAL_VIEW.center, CITY.overviewZoom, { animate: false });
   }, [changeWorkspace, handleFilterChange, changeMapDataset]);
+  /** Replaces the conditions: the person asks for everything by one company. */
+  const findCompany = useCallback((name) => {
+    fitSearchResults.current = true;
+    handleFilterChange({ searchTerms: [Array.from(name).slice(0, SEARCH_TERM_LENGTH_LIMIT).join('')] });
+    setSearchTab('records');
+    if (isMobile) setSearchOpen(true);
+  }, [handleFilterChange, isMobile]);
   const openPermitList = useCallback(({ from }) => {
     setPermitListRequest((current) => ({ id: (current?.id || 0) + 1, date_from: from, type: 'building_permits' }));
     changeWorkspace('activity');
@@ -465,31 +471,6 @@ export default function Home() {
     if (map && result.lat != null && result.lng != null) map.flyTo([Number(result.lat), Number(result.lng)], 18);
     else if (result.lat != null && result.lng != null) pendingMapNavigation.current = { kind: 'point', ...result, zoom: 18, generation: navigationGeneration.current };
   }, [map, rememberSearchView]);
-  const handleSelectBusiness = useCallback(async (cadastralId) => {
-    const generation = ++navigationGeneration.current;
-    pendingAddressNavigation.current = null;
-    try {
-      const addressOnly = /^address-[a-f0-9]{24}$/.test(cadastralId || '');
-      let response;
-      if (addressOnly) {
-        const url = new URL('./business-data.php', window.location.href);
-        url.searchParams.set('action', 'address'); url.searchParams.set('id', cadastralId);
-        const fetched = await fetch(url, { headers: { Accept: 'application/json' } });
-        response = await fetched.json();
-        if (!fetched.ok || response.error) throw new Error('Address unavailable');
-      } else response = await realEstateApi.plot(cadastralId);
-      if (generation !== navigationGeneration.current) return;
-      const plot = addressOnly ? response.address : response.plot;
-      if (!plot || (plot.cadastral_id || plot.address_id) !== cadastralId) throw new Error('Missing location');
-      rememberSearchView(plot, true);
-      if (searchReturn.current) searchReturn.current.business = true;
-      setSelected(plot); setSearchOpen(false);
-      if (map && plot.lat != null && plot.lng != null) map.flyTo([Number(plot.lat), Number(plot.lng)], 18);
-      else if (plot.lat != null && plot.lng != null) pendingMapNavigation.current = { kind: 'point', ...plot, zoom: 18, generation };
-    } catch {
-      if (generation === navigationGeneration.current) toast({ title: lang === 'bg' ? 'Имотът не може да бъде отворен. Опитайте отново.' : 'The plot could not be opened. Please try again.', variant: 'destructive' });
-    }
-  }, [map, rememberSearchView, lang, toast]);
   const handleLocate = useCallback(() => {
     if (!map || !navigator.geolocation) { toast({ title: t('map.locateError'), variant: 'destructive' }); return; }
     navigator.geolocation.getCurrentPosition((position) => { const point = { lat: position.coords.latitude, lng: position.coords.longitude }; setUserLocation(point); map.flyTo([point.lat, point.lng], 17); }, () => toast({ title: t('map.locateError'), variant: 'destructive' }));
@@ -520,7 +501,6 @@ export default function Home() {
     </div>
     <div id="records-search-panel" role="tabpanel" aria-labelledby="records-search-tab" hidden={searchTab !== 'records'}>
     <SearchPanel panelRef={searchPanel} query={query} onQueryChange={handleQueryChange} onSubmit={handleSearch} onClear={handleClear} loading={searching}
-      businessSearchState={businessSearchState} onBusinessSearchStateChange={setBusinessSearchState} onSelectBusiness={handleSelectBusiness}
       addressIntent={isAddressQuery(query)} onFindAddress={handleFindAddress} onSubmitAsRecords={handleRecordSearch} addressProviderLabel={addressProvider?.label}
       searchTerms={filters.searchTerms} searchMatch={filters.searchMatch} onRemoveTerm={handleRemoveTerm} onClearTerms={handleClearTerms} onSearchMatchChange={handleSearchMatchChange}
       results={(searchResponse?.items || []).map((item) => ({ ...item, secondary: t('panel.linkedRecords', { n: item.document_count }) }))}
@@ -532,7 +512,7 @@ export default function Home() {
       {addressVisited && <AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={20} className="animate-spin" />{lang === 'bg' ? 'Зареждане на търсенето по адрес…' : 'Loading address search…'}</div>}><AddressSearch onSelectLocation={handleAddressSelect} selectedLocation={addressLocation} onClearLocation={clearAddress}
         externalRequest={addressRequest} isRequestCurrent={addressRequestCurrent} onRequestHandled={addressRequestHandled} onLookupStart={addressLookupStarted} onProviderChange={setAddressProvider} /></AsyncPanel>}
     </div>
-    <div ref={filterPanel}><RegisterFilters value={filters} onChange={handleFilterChange} counts={meta?.counts} options={meta?.filter_options} onOpenPermitList={openPermitList} /></div>
+    <div ref={filterPanel}><RegisterFilters value={filters} onChange={handleFilterChange} options={meta?.filter_options} onOpenPermitList={openPermitList} /></div>
     <DatasetSummary meta={meta} />
     </div>
     <nav className="sidebar-footer" aria-label={lang === 'bg' ? 'Информация за сайта' : 'Site information'}><a href="/about.html">{lang === 'bg' ? 'За данните' : 'About the data'}</a><a href="/privacy.html">{lang === 'bg' ? 'Поверителност' : 'Privacy'}</a></nav>
@@ -552,14 +532,14 @@ export default function Home() {
           <MapToolbar active={workspace === 'map'} onZoomIn={() => map?.zoomIn()} onZoomOut={() => map?.zoomOut()} onLocate={handleLocate} onReset={() => mapDataset === 'companies' ? applyBusinessMapQuery(businessMapQuery) : map?.flyTo(INITIAL_VIEW.center, INITIAL_VIEW.zoom)} baseLayer={baseLayer} onBaseLayerChange={setBaseLayer} parcelMode={parcelMode} onParcelModeChange={mapDataset === 'properties' ? changeParcelMode : undefined} />
           {mapDataset === 'companies' ? <BusinessMapStatus total={businessViewport.total} loading={!map || businessViewport.isLoading} error={businessViewport.apiError} onEdit={editFilters} onRetry={businessViewport.refetch} /> : <MapLegend count={displayCount(total, lang)} empty={total === 0} loading={!map || isLoading} truncated={truncated} apiError={apiError} filterError={filterError} parcelMode={parcelMode} boundaryStatus={boundaryStatus} onZoomIn={() => map?.zoomIn()} activeCount={activeCount} onClear={clearFilters} onEdit={editFilters} onRetry={retryMapData} />}
         </div>
-        {!isMobile && selected && <aside className="workspace-details" aria-label={t('panel.title')}><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={20} className="animate-spin" />{t('panel.loading')}</div>}>{selected?.address_id ? <BusinessAddressDetails address={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} /> : <DetailsPanel closeOnEscape parcel={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} onBackToActivity={returnToDevelopment ? backToDevelopment : undefined} />}</AsyncPanel></aside>}
+        {!isMobile && selected && <aside className="workspace-details" aria-label={t('panel.title')}><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={20} className="animate-spin" />{t('panel.loading')}</div>}>{selected?.address_id ? <BusinessAddressDetails address={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} /> : <DetailsPanel onFindCompany={findCompany} closeOnEscape parcel={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} onBackToActivity={returnToDevelopment ? backToDevelopment : undefined} />}</AsyncPanel></aside>}
       </main>}
       {isMobile && workspace === 'map' && <>
         <Sheet open={searchOpen} onOpenChange={setSearchOpen}><SheetContent ref={sidebarScroll} side="bottom" className="mobile-sidebar-sheet overflow-y-auto p-0" aria-describedby={undefined}
           onOpenAutoFocus={(event) => { if (pendingSearchReturn.current) event.preventDefault(); }}
           onCloseAutoFocus={(event) => { if (searchReturn.current || returningToSearch.current) event.preventDefault(); }}><SheetTitle className="sr-only">{t('search.mobile')}</SheetTitle>{sidebar}</SheetContent></Sheet>
         <Sheet open={Boolean(selected)} onOpenChange={(open) => { if (!open) handleCloseDetails(); }}><SheetContent side="bottom" className="mobile-details-sheet overflow-hidden p-0" aria-describedby={undefined}
-          onCloseAutoFocus={(event) => { if (returningToSearch.current) { event.preventDefault(); returningToSearch.current = false; } }}><SheetTitle className="sr-only">{t('panel.title')}</SheetTitle><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={20} className="animate-spin" />{t('panel.loading')}</div>}>{selected?.address_id ? <BusinessAddressDetails address={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} /> : <DetailsPanel parcel={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} onBackToActivity={returnToDevelopment ? backToDevelopment : undefined} />}</AsyncPanel></SheetContent></Sheet>
+          onCloseAutoFocus={(event) => { if (returningToSearch.current) { event.preventDefault(); returningToSearch.current = false; } }}><SheetTitle className="sr-only">{t('panel.title')}</SheetTitle><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={20} className="animate-spin" />{t('panel.loading')}</div>}>{selected?.address_id ? <BusinessAddressDetails address={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} /> : <DetailsPanel onFindCompany={findCompany} parcel={selected} onClose={handleCloseDetails} onBackToSearch={canReturnToSearch ? handleReturnToSearch : undefined} onBackToActivity={returnToDevelopment ? backToDevelopment : undefined} />}</AsyncPanel></SheetContent></Sheet>
       </>}
     </div>
   );

@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n';
 import { displayDate, fieldLabel, fieldValue, REGISTER_COLORS } from '@/lib/registerUi';
 import { realEstateApi } from '@/api/realEstateApi';
 import CadastralSummary from '@/components/details/CadastralSummary';
+import DocumentCompanies from './DocumentCompanies';
 import DevelopmentTimeline from './DevelopmentTimeline';
 import DocumentTypeIcon from '@/components/DocumentTypeIcon';
 import RegisteredBusinesses from './RegisteredBusinesses';
@@ -123,7 +124,7 @@ function CertificateStatus({ documents, sources, lang, t, onOpenSource }) {
   </section>;
 }
 
-export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackToActivity, closeOnEscape = false }) {
+export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackToActivity, closeOnEscape = false, onFindCompany }) {
   const { t, lang } = useI18n();
   const [state, setState] = useState({ key: null, loading: false, data: null, error: null });
   const [copied, setCopied] = useState(false);
@@ -186,6 +187,7 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
         {state.loading || state.key !== key ? <div className="details-loading"><Loader2 size={24} className="animate-spin" /><span>{t('panel.loading')}</span></div> : state.error ? <div className="details-error" role="alert">{t('panel.loadError')}<p>{state.error}</p></div> : <>
           <ParcelCatalogueStatus status={plot.catalogue_status} source={plot.catalogue_source} lang={lang} />
           <CertificateStatus documents={certificateDocuments} sources={sources} lang={lang} t={t} onOpenSource={goToSource} />
+          {sources.length > 0 && <DocumentCompanies sources={sources} onFindCompany={onFindCompany} />}
           <CadastralSummary cadastre={currentData?.cadastre} status={currentData?.cadastre_status} />
           <BoundaryDimensions parcel={parcel} currentKey={key} lang={lang} t={t} />
           {featuredSource && <section className="detail-featured-document"><h3>{lang === 'bg' ? 'Ключов свързан документ' : 'Key linked record'}</h3><p>{sourceShortLabel(featuredSource, lang, t)}</p><RegisterDocument source={featuredSource} document={featuredSource.documents[0]} lang={lang} t={t} /></section>}

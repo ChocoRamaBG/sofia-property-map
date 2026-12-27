@@ -1,30 +1,42 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, HardHat, RotateCcw, X } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
-import { REGISTER_FILTERS, REGISTER_COLORS, displayCount, displayDate } from '@/lib/registerUi';
+import { REGISTER_COLORS, displayCount, displayDate } from '@/lib/registerUi';
 import { activeFilterCount, invalidFilterArea } from '@/lib/propertyFilters';
-import DocumentTypeIcon from '@/components/DocumentTypeIcon';
-import RecentPermits from './RecentPermits';
 import { CITY } from '@/lib/city';
-import DocumentPeriods from './DocumentPeriods';
 import './RegisterFilters.css';
 
-const EMPTY_FILTERS = { searchTerms: [], searchMatch: 'all', recordTypes: [], excludeTypes: [], match: 'any', district: '', descriptionTag: '', dateFrom: '', dateTo: '', hasAddress: false, areaMin: '', areaMax: '', cadastreDistricts: [], cadastrePurposes: [], cadastreUses: [], cadastrePropertyTypes: [] };
-const DOCUMENT_ORDER = ['building_permits', 'projecting_visas', 'exploitation_certificates'];
-const DOCUMENT_TYPES = REGISTER_FILTERS.filter((code) => CITY.registers.includes(code)).sort((a, b) => DOCUMENT_ORDER.indexOf(a) - DOCUMENT_ORDER.indexOf(b));
+// Every city shows the same rows in the same order. A register that a city does
+// not publish stays visible and says so, instead of changing the layout.
+const DOCUMENTS = [
+  ['building_permits', 'Разрешение за строеж', 'Building permit'],
+  ['exploitation_certificates', 'Акт 16', 'Act 16'],
+  ['projecting_visas', 'Виза за проектиране', 'Design visa'],
+];
+const AVAILABLE = DOCUMENTS.map(([type]) => type).filter((type) => CITY.registers.includes(type));
+const MONTHS = [1, 3, 6, 12];
+const NO_DATES = { from: '', to: '' };
 const CADASTRAL_FACETS = [
   // A city without cadastral districts has one source, so the choice would do nothing.
-  ...(CITY.key === 'sofia' ? [{ field: 'cadastreDistricts', options: 'districts', label: 'filter.cadastreDistrict' }] : []),
-  { field: 'cadastrePurposes', options: 'purposes', label: 'filter.cadastrePurpose' },
-  { field: 'cadastreUses', options: 'uses', label: 'filter.cadastreUse' },
-  { field: 'cadastrePropertyTypes', options: 'property_types', label: 'filter.cadastrePropertyType' },
+  ...(CITY.key === 'sofia' ? [{ field: 'cadastreDistricts', options: 'districts', bg: 'Район', en: 'District' }] : []),
+  { field: 'cadastrePurposes', options: 'purposes', bg: 'Предназначение', en: 'Purpose' },
+  { field: 'cadastreUses', options: 'uses', bg: 'Начин на ползване', en: 'Land use' },
+  { field: 'cadastrePropertyTypes', options: 'property_types', bg: 'Собственост', en: 'Ownership' },
 ];
-export const EXCLUDED_LABELS = {
-  exploitation_certificates: ['Без Акт 16', 'No Act 16'],
-  projecting_visas: ['Без виза за проектиране', 'No design visa'],
-  building_permits: ['Без разрешение за строеж', 'No building permit'],
+
+/** Count back from the newest published document, not from today: the registers
+ * are published with a delay and a recent calendar period can still be empty. */
+function monthsBefore(value, months) {
+  const [year, month, day] = value.split('-').map(Number);
+  const target = new Date(Date.UTC(year, month - 1 - months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, lastDay));
+  return target.toISOString().slice(0, 10);
+}
+const latestDate = (options, type) => {
+  const value = options?.document_date_ranges?.[type]?.date_max;
+  return /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : '';
 };
-const emptyDocumentDates = () => Object.fromEntries(DOCUMENT_TYPES.map((type) => [type, { from: '', to: '' }]));
 
 function useActiveDisclosure(activeKey) {
   const ref = useRef(null);
@@ -36,10 +48,6 @@ function cadastralOptionLabel(option) {
   return String(option?.label_bg || option?.label || option?.key || '');
 }
 
-function cadastralChipValue(option, key, t) {
-  const label = cadastralOptionLabel(option) || t('filter.cadastreValueUnavailable');
-  return option?.code !== null && option?.code !== undefined && String(option.code) !== '' ? t('filter.cadastreValueWithCode', { label, code: option.code }) : label;
-}
 
 function CadastralFacetSelect({ id, label, selected, options, available, onChange, t, lang }) {
   const [search, setSearch] = useState('');
@@ -67,156 +75,136 @@ function CadastralFacetSelect({ id, label, selected, options, available, onChang
   </details>;
 }
 
-export default function RegisterFilters({ value, onChange, counts, options, onOpenPermitList }) {
+function DocumentPeriod({ id, label, range, latest, onChange }) {
+  const { lang, pick } = useI18n();
+  const [custom, setCustom] = useState(false);
+  const months = latest && !range.to ? MONTHS.find((count) => monthsBefore(latest, count) === range.from) : undefined;
+  const value = custom || ((range.from || range.to) && !months) ? 'custom' : months ? String(months) : 'all';
+  const invalid = Boolean(range.from && range.to && range.from > range.to);
+  const select = (next) => {
+    setCustom(next === 'custom');
+    if (next !== 'custom') onChange(next === 'all' ? NO_DATES : { from: monthsBefore(latest, Number(next)), to: '' });
+  };
+  return <div className="document-choice-period">
+    <label htmlFor={id}>{pick('Издадено', 'Issued')}</label>
+    <select id={id} aria-label={`${label} — ${pick('издадено', 'issued')}`} value={value} onChange={(event) => select(event.target.value)}>
+      <option value="all">{pick('Всички години', 'All years')}</option>
+      {latest && MONTHS.map((count) => <option key={count} value={count}>{count === 1 ? pick('Последния 1 месец', 'Last month') : pick(`Последните ${count} месеца`, `Last ${count} months`)}</option>)}
+      <option value="custom">{pick('Избрани дати…', 'Chosen dates…')}</option>
+    </select>
+    {value === 'custom' && <div className="document-choice-dates">
+      <label><span>{pick('От', 'From')}</span><input type="date" value={range.from} aria-label={`${label} — ${pick('от дата', 'from date')}`} aria-invalid={invalid || undefined} onChange={(event) => onChange({ ...range, from: event.target.value })} /></label>
+      <label><span>{pick('До', 'To')}</span><input type="date" value={range.to} aria-label={`${label} — ${pick('до дата', 'to date')}`} aria-invalid={invalid || undefined} onChange={(event) => onChange({ ...range, to: event.target.value })} /></label>
+    </div>}
+    {invalid && <p className="property-filters-error" role="alert">{pick('Началната дата трябва да е преди крайната.', 'The start date must be before the end date.')}</p>}
+    {latest && value !== 'all' && <small>{pick(`Най-новото в регистъра: ${displayDate(latest, lang)}`, `Newest in the register: ${displayDate(latest, lang)}`)}</small>}
+  </div>;
+}
+
+export default function RegisterFilters({ value: filters, onChange, options, onOpenPermitList }) {
   const { t, lang, pick } = useI18n();
   const id = useId();
-  const filters = { ...EMPTY_FILTERS, ...value, ...Object.fromEntries(CADASTRAL_FACETS.map(({ field }) => [field, Array.isArray(value?.[field]) ? value[field] : []])), recordTypes: Array.isArray(value?.recordTypes) ? value.recordTypes : [], documentDates: Object.fromEntries(DOCUMENT_TYPES.map((type) => [type, { from: '', to: '', ...value?.documentDates?.[type] }])) };
-  const hasAreaRange = filters.areaMin !== '' || filters.areaMax !== '';
   const noRecords = filters.recordTypes.includes('no_records');
-  const selectedTypes = filters.recordTypes.filter((code) => code !== 'no_records');
-  const advancedCount = Number(Boolean(filters.district)) + Number(Boolean(filters.descriptionTag)) + Number(Boolean(filters.dateFrom || filters.dateTo)) + Number(filters.hasAddress);
+  const stateOf = (type) => noRecords || filters.excludeTypes.includes(type) ? 'without' : filters.recordTypes.includes(type) ? 'with' : 'any';
   const cadastralCount = CADASTRAL_FACETS.filter(({ field }) => filters[field].length > 0).length;
+  const moreDisclosure = useActiveDisclosure(cadastralCount ? JSON.stringify(CADASTRAL_FACETS.map(({ field }) => filters[field])) : '');
   const activeCount = activeFilterCount(filters);
-  const areaDisclosure = useActiveDisclosure(hasAreaRange ? filters.areaMin + '|' + filters.areaMax : '');
-  const cadastreDisclosure = useActiveDisclosure(cadastralCount ? JSON.stringify(CADASTRAL_FACETS.map(({ field }) => filters[field])) : '');
-  const advancedDisclosure = useActiveDisclosure(advancedCount ? JSON.stringify([filters.district, filters.descriptionTag, filters.dateFrom, filters.dateTo, filters.hasAddress]) : '');
   const cadastralOptions = options?.cadastre;
   const cadastralAvailable = cadastralOptions?.available === true;
-  const advancedAvailable = options?.available === true;
-  const scopedDatesAvailable = options?.scoped_dates_available === true;
-  const advancedDisabled = noRecords || !advancedAvailable;
-  const areaRangeError = invalidFilterArea(filters);
-  const areaOptions = options?.parcel_area;
-  const areaAvailable = areaOptions?.available === true;
-  const areaNumber = (number) => Number.isFinite(Number(number)) ? Number(number).toLocaleString(lang === 'bg' ? 'bg-BG' : 'en-GB', { maximumFractionDigits: 8 }) : String(number);
-  const districts = (options?.districts || []).map((item) => typeof item === 'string' ? { key: item, label: item } : { ...item, key: item.key ?? item.value, label: item.label ?? item.key ?? item.value });
-  const descriptions = (options?.description_tags || []).map((item) => ({ ...item, label: lang === 'bg' ? item.label_bg || item.label_en || item.key : item.label_en || item.label_bg || item.key }));
-  const reset = () => onChange({ ...EMPTY_FILTERS, recordTypes: [], documentDates: emptyDocumentDates() });
+  const documentsAvailable = options?.available === true;
+  const areaAvailable = options?.parcel_area?.available === true;
+  const areaError = invalidFilterArea(filters);
   const update = (patch) => onChange({ ...filters, ...patch });
-  const updateDocumentDates = (type, patch) => {
-    const range = { ...filters.documentDates[type], ...patch };
+
+  /** Rows combine with "and": each one narrows the same plot. */
+  const setDocuments = (states, dates = {}, extra = {}) => {
+    const next = Object.fromEntries(AVAILABLE.map((type) => [type, states[type] ?? stateOf(type)]));
+    const required = AVAILABLE.filter((type) => next[type] === 'with');
     update({
-      documentDates: { ...filters.documentDates, [type]: range },
-      recordTypes: range.from || range.to ? [...new Set([...selectedTypes, type])] : selectedTypes,
-      dateFrom: '', dateTo: '',
+      recordTypes: required, excludeTypes: AVAILABLE.filter((type) => next[type] === 'without'), match: 'all',
+      documentDates: Object.fromEntries(Object.keys(filters.documentDates).map((type) => [type, required.includes(type) ? dates[type] ?? filters.documentDates[type] : NO_DATES])),
+      dateFrom: '', dateTo: '', ...extra,
     });
   };
-  const toggleExcluded = (code) => update({
-    excludeTypes: filters.excludeTypes.includes(code) ? filters.excludeTypes.filter((type) => type !== code) : [...filters.excludeTypes, code],
-    recordTypes: selectedTypes.filter((type) => type !== code), documentDates: { ...filters.documentDates, [code]: { from: '', to: '' } },
-  });
-  const toggleType = (code) => {
-    if (code === 'no_records') {
-      onChange({ ...EMPTY_FILTERS, searchTerms: filters.searchTerms, searchMatch: filters.searchMatch, recordTypes: noRecords ? [] : ['no_records'], documentDates: emptyDocumentDates(), areaMin: filters.areaMin, areaMax: filters.areaMax, ...Object.fromEntries(CADASTRAL_FACETS.map(({ field }) => [field, filters[field]])) });
-      return;
-    }
-    const next = selectedTypes.includes(code) ? selectedTypes.filter((type) => type !== code) : [...selectedTypes, code];
-    update({ recordTypes: next, excludeTypes: filters.excludeTypes.filter((type) => type !== code), match: next.length < 2 ? 'any' : filters.match, documentDates: selectedTypes.includes(code) ? { ...filters.documentDates, [code]: { from: '', to: '' } } : filters.documentDates });
-  };
-  const sourceCount = (code) => code === 'exploitation_certificates' ? counts?.plots_with_exploitation_certificate : code === 'no_records' ? counts?.plots_without_records ?? counts?.plots_by_source?.no_records : counts?.plots_by_source?.[code];
-  const typeOption = (code) => (
-    <label key={code} className={'filter-option ' + (filters.recordTypes.includes(code) ? 'is-active ' : '') + (code === 'no_records' ? 'filter-no-records' : '')}>
-      <input type="checkbox" checked={filters.recordTypes.includes(code)} onChange={() => toggleType(code)} />
-      <span className="filter-check" aria-hidden="true">{filters.recordTypes.includes(code) && <Check size={13} />}</span>
-      <span className="filter-symbol" style={{ color: REGISTER_COLORS[code] || '#173b42' }} aria-hidden="true"><DocumentTypeIcon type={code} size={18} /></span>
-      <span className="filter-label">{t('filter.' + code)}{code === 'exploitation_certificates' && <small>{t('filter.certificateHint')}{CITY.key === 'burgas' && pick(' · само IV и V категория', ' · categories IV and V only')}</small>}</span>
-      {sourceCount(code) !== null && sourceCount(code) !== undefined && <span className="filter-count" title={t('filter.countHint')}>{displayCount(sourceCount(code), lang)}</span>}
-    </label>
-  );
-  const chips = [
-    ...CADASTRAL_FACETS.flatMap((facet) => filters[facet.field].map((key) => ({ key: facet.field + '-' + key, label: t('filter.cadastreChip', { field: t(facet.label), value: cadastralChipValue(cadastralOptions?.[facet.options]?.find((option) => String(option.key) === key), key, t) }), remove: () => update({ [facet.field]: filters[facet.field].filter((item) => item !== key) }) }))),
-    ...filters.recordTypes.map((code) => ({ key: code, label: t('filter.chip.' + code), remove: () => toggleType(code) })),
-    ...filters.excludeTypes.map((code) => ({ key: 'exclude-' + code, label: EXCLUDED_LABELS[code][lang === 'bg' ? 0 : 1], remove: () => toggleExcluded(code) })),
-    ...(filters.district ? [{ key: 'district', label: t('filter.districtChip', { district: districts.find((item) => item.key === filters.district)?.label || filters.district }), remove: () => update({ district: '' }) }] : []),
-    ...(filters.descriptionTag ? [{ key: 'description', label: descriptions.find((item) => item.key === filters.descriptionTag)?.label || filters.descriptionTag, remove: () => update({ descriptionTag: '' }) }] : []),
-    ...DOCUMENT_TYPES.flatMap((type) => {
-      const range = filters.documentDates[type];
-      if (!range.from && !range.to) return [];
-      const period = range.from && range.to ? displayDate(range.from, lang) + ' – ' + displayDate(range.to, lang) : range.from ? t('filter.fromChip', { date: displayDate(range.from, lang) }) : t('filter.toChip', { date: displayDate(range.to, lang) });
-      return [{ key: 'dates-' + type, label: t('filter.documentDateChip', { document: t('filter.chip.' + type), period }), remove: () => updateDocumentDates(type, { from: '', to: '' }) }];
-    }),
-    ...(filters.dateFrom || filters.dateTo ? [{ key: 'dates', label: t('filter.legacyDateChip', { period: filters.dateFrom && filters.dateTo ? displayDate(filters.dateFrom, lang) + ' – ' + displayDate(filters.dateTo, lang) : filters.dateFrom ? t('filter.fromChip', { date: displayDate(filters.dateFrom, lang) }) : t('filter.toChip', { date: displayDate(filters.dateTo, lang) }) }), remove: () => update({ dateFrom: '', dateTo: '' }) }] : []),
-    ...(filters.hasAddress ? [{ key: 'address', label: t('filter.addressChip'), remove: () => update({ hasAddress: false }) }] : []),
-    ...(hasAreaRange ? [{ key: 'area', label: filters.areaMin !== '' && filters.areaMax !== '' ? t('filter.areaChip', { from: areaNumber(filters.areaMin), to: areaNumber(filters.areaMax) }) : filters.areaMin !== '' ? t('filter.areaMinChip', { area: areaNumber(filters.areaMin) }) : t('filter.areaMaxChip', { area: areaNumber(filters.areaMax) }), remove: () => update({ areaMin: '', areaMax: '' }) }] : []),
-  ];
 
-  return (
-    <>
-    <RecentPermits filters={filters} options={options} disabled={!advancedAvailable || !scopedDatesAvailable} onChange={update} onOpenList={onOpenPermitList} />
-    <section className="register-filters filter-workbench" aria-labelledby={id + '-heading'}>
-      <div className="filter-heading-row">
-        <div className="section-heading"><SlidersHorizontal size={16} /><h2 id={id + '-heading'}>{t('filter.title')}</h2>{activeCount > 0 && <span className="filter-active-count" aria-label={t('filter.activeCount', { n: activeCount })}>{activeCount}</span>}</div>
-        {activeCount > 0 && <button type="button" className="filter-clear" onClick={reset}><RotateCcw size={13} />{t('filter.clearAll')}</button>}
-      </div>
-      {chips.length > 0 && <div className="filter-current-selection" aria-label={t('filter.activeFilters')}>
-        <div className="filter-current-heading"><strong>{pick('Избрани условия', 'Selected conditions')}</strong><span>{pick('Натиснете, за да премахнете', 'Select to remove')}</span></div>
-        <div className="filter-active-list">{chips.map((chip) => <button type="button" key={chip.key} className="filter-active-chip" onClick={chip.remove} aria-label={t('filter.remove', { filter: chip.label })}><span>{chip.label}</span><X size={13} aria-hidden="true" /></button>)}</div>
-      </div>}
-      <fieldset className="filter-types">
-        <legend>{t('filter.documentTypes')}</legend>
-        <div className="filter-options">{DOCUMENT_TYPES.map(typeOption)}</div>
-        <div className="filter-no-records-wrap">{typeOption('no_records')}</div>
-        {noRecords && <p className="filter-selection-help">{pick('Кадастралните условия и площта се запазват. Документните условия са изключени.', 'Cadastral conditions and area are retained. Document conditions are cleared.')}</p>}
-      </fieldset>
-      <fieldset className="filter-exclusions" disabled={noRecords}>
-        <legend>{pick('Имотът НЯМА', 'The plot does NOT have')}</legend>
-        <div>{DOCUMENT_TYPES.slice().reverse().map((code) => <label key={code}><input type="checkbox" checked={filters.excludeTypes.includes(code)} onChange={() => toggleExcluded(code)} /><span>{EXCLUDED_LABELS[code][lang === 'bg' ? 0 : 1]}</span></label>)}</div>
-      </fieldset>
-      {selectedTypes.length > 1 && <div className="filter-match">
-        <span id={id + '-match-label'}>{t('filter.matchLabel')}</span>
-        <div className="filter-match-options" role="radiogroup" aria-labelledby={id + '-match-label'}>
-          {['any', 'all'].map((match) => <label key={match} className={filters.match === match ? 'is-active' : ''}><input type="radio" name={id + '-match'} checked={filters.match === match} onChange={() => update({ match })} /><span>{t('filter.match.' + match)}</span></label>)}
-        </div>
-        <p>{t('filter.matchHelp.' + filters.match)}</p>
-      </div>}
-      <DocumentPeriods filters={filters} options={options} disabled={advancedDisabled || !scopedDatesAvailable} onChange={updateDocumentDates} />
-      <details className="filter-disclosure filter-area-disclosure" ref={areaDisclosure}>
-        <summary className="filter-disclosure-heading"><span><strong id={id + '-area-heading'}>{pick('Площ на терена · м²', 'Land parcel area · m²')}</strong><small>{hasAreaRange ? chips.find((chip) => chip.key === 'area')?.label : pick('Минимум и максимум', 'Minimum and maximum')}</small></span>{hasAreaRange && <span className="filter-active-count">1</span>}<ChevronDown size={17} aria-hidden="true" /></summary>
-        <div className="filter-area-body" aria-labelledby={id + '-area-heading'}>
-        {hasAreaRange && <button type="button" className="filter-document-date-clear" onClick={() => update({ areaMin: '', areaMax: '' })}>{t('filter.clearArea')}</button>}
-        {!areaAvailable && <p className="filter-selection-help">{options ? t('filter.parcelAreaUnavailable') : t('filter.parcelAreaLoading')}</p>}
-        <fieldset disabled={!areaAvailable} className="filter-parcel-area-fields">
-          <legend className="sr-only">{t('filter.parcelArea')}</legend>
-          <div className="filter-date-fields">
-            <label className="filter-field" htmlFor={id + '-area-min'}><span>{t('filter.areaMin')}</span><input id={id + '-area-min'} type="number" min="0" max={filters.areaMax || '1000000000'} step="any" inputMode="decimal" placeholder={pick('Без минимум', 'No minimum')} value={filters.areaMin} aria-invalid={areaRangeError || undefined} aria-describedby={areaRangeError ? id + '-area-error' : id + '-area-help'} onChange={(event) => update({ areaMin: event.target.value })} /></label>
-            <label className="filter-field" htmlFor={id + '-area-max'}><span>{t('filter.areaMax')}</span><input id={id + '-area-max'} type="number" min={filters.areaMin || '0'} max="1000000000" step="any" inputMode="decimal" placeholder={pick('Без максимум', 'No maximum')} value={filters.areaMax} aria-invalid={areaRangeError || undefined} aria-describedby={areaRangeError ? id + '-area-error' : id + '-area-help'} onChange={(event) => update({ areaMax: event.target.value })} /></label>
+  const latestPermit = latestDate(options, 'building_permits');
+  const upcomingFrom = latestPermit && monthsBefore(latestPermit, 12);
+  const upcoming = Boolean(upcomingFrom) && stateOf('building_permits') === 'with' && stateOf('exploitation_certificates') === 'without'
+    && filters.documentDates.building_permits.from === upcomingFrom && !filters.documentDates.building_permits.to;
+  const toggleUpcoming = () => setDocuments(upcoming
+    ? { building_permits: 'any', exploitation_certificates: 'any' }
+    : { building_permits: 'with', exploitation_certificates: 'without', projecting_visas: 'any' }, { building_permits: { from: upcomingFrom, to: '' } });
+
+  const descriptions = (options?.description_tags || []).map((item) => ({ key: item.key, label: lang === 'bg' ? item.label_bg || item.key : item.label_en || item.label_bg || item.key }));
+  // Conditions that arrive with an older link or from the document list have no
+  // control of their own here, so they stay visible and removable.
+  const carried = [
+    ...(filters.district ? [{ key: 'district', label: t('filter.districtChip', { district: (options?.districts || []).find((item) => (item.key ?? item) === filters.district)?.label || filters.district }), remove: () => update({ district: '' }) }] : []),
+    ...(filters.dateFrom || filters.dateTo ? [{ key: 'dates', label: `${pick('Документи', 'Documents')}: ${filters.dateFrom ? displayDate(filters.dateFrom, lang) : '…'} – ${filters.dateTo ? displayDate(filters.dateTo, lang) : '…'}`, remove: () => update({ dateFrom: '', dateTo: '' }) }] : []),
+    ...(filters.hasAddress ? [{ key: 'address', label: t('filter.addressChip'), remove: () => update({ hasAddress: false }) }] : []),
+  ];
+  const withoutAct = stateOf('exploitation_certificates') === 'without';
+
+  return <section className="property-filters" aria-labelledby={id + '-heading'}>
+    <div className="property-filters-heading">
+      <h2 id={id + '-heading'}>{pick('Филтри', 'Filters')}</h2>
+      {activeCount > 0 && <button type="button" onClick={() => onChange({})}><RotateCcw size={13} aria-hidden="true" />{pick('Изчисти', 'Clear')}</button>}
+    </div>
+
+    <button type="button" className="upcoming-shortcut" aria-pressed={upcoming} disabled={!documentsAvailable || !upcomingFrom} onClick={toggleUpcoming}>
+      <HardHat size={20} aria-hidden="true" />
+      <span><strong>{pick('Предстоящи строежи', 'Upcoming construction')}</strong><small>{pick('Разрешение от последните 12 месеца, без Акт 16', 'Permit from the last 12 months, no Act 16')}</small></span>
+      <i aria-hidden="true" />
+    </button>
+
+    {carried.length > 0 && <div className="carried-conditions">{carried.map((chip) => <button type="button" key={chip.key} onClick={chip.remove} aria-label={t('filter.remove', { filter: chip.label })}>{chip.label}<X size={13} aria-hidden="true" /></button>)}</div>}
+
+    <div className="property-filters-group" role="group" aria-labelledby={id + '-documents'}>
+      <h3 id={id + '-documents'}>{pick('Документи на имота', 'Documents of the plot')}</h3>
+      {DOCUMENTS.map(([type, bg, en]) => {
+        const label = pick(bg, en);
+        const published = AVAILABLE.includes(type);
+        const state = published ? stateOf(type) : 'any';
+        return <div key={type} className={`document-choice${published ? '' : ' is-unpublished'}`} style={{ '--document-color': REGISTER_COLORS[type] }}>
+          <div className="document-choice-row">
+            <span className="document-choice-label" id={`${id}-${type}`}>{label}</span>
+            {published ? <div className="document-choice-states" role="radiogroup" aria-labelledby={`${id}-${type}`}>
+              {[['any', pick('Всички', 'Any')], ['with', pick('Има', 'Has')], ['without', pick('Няма', 'Lacks')]].map(([option, text]) => <label key={option} data-state={option}>
+                <input type="radio" name={`${id}-${type}`} checked={state === option} disabled={!documentsAvailable} onChange={() => setDocuments({ [type]: option })} /><span>{text}</span>
+              </label>)}
+            </div> : <span className="document-choice-missing">{pick(`Няма данни за ${CITY.bg}`, `No data for ${CITY.en}`)}</span>}
           </div>
-        </fieldset>
-        {areaRangeError && <p id={id + '-area-error'} className="filter-field-error" role="alert">{t('filter.areaRangeError')}</p>}
-        <p id={id + '-area-help'} className="filter-area-caption">{pick('Кадастрална геометрична площ на терена, без РЗП на сградите.', 'Cadastral geometric land area, separate from building floor area.')}</p>
-        <details className="filter-help-details"><summary>{pick('Източник и обхват на площта', 'Area source and coverage')}<ChevronDown size={14} aria-hidden="true" /></summary><div>
-          <p>{t('filter.parcelAreaHelp')}</p>
-          {areaAvailable && <p>{t('filter.parcelAreaCoverage', { n: displayCount(areaOptions.parcel_count, lang) })}{areaOptions.min_m2 != null && areaOptions.max_m2 != null && <span>{t('filter.parcelAreaAvailableRange', { from: areaNumber(areaOptions.min_m2), to: areaNumber(areaOptions.max_m2) })}</span>}</p>}
-          {Number(areaOptions?.ambiguous_parcel_count) > 0 && <p>{t('filter.parcelAreaAmbiguous', { n: displayCount(areaOptions.ambiguous_parcel_count, lang) })}</p>}
-          {areaAvailable && areaOptions.source_url && <a className="filter-area-source" href={areaOptions.source_url} target="_blank" rel="noreferrer">{t('filter.parcelAreaSource')}</a>}
-        </div></details>
-        </div>
-      </details>
-      <details className="filter-disclosure filter-cadastre-disclosure" ref={cadastreDisclosure}>
-        <summary className="filter-disclosure-heading"><span><strong>{pick('Кадастрални характеристики', 'Cadastral attributes')}</strong><small>{cadastralCount ? pick('Активни полета: ', 'Active fields: ') + cadastralCount : CITY.key === 'sofia' ? pick('Район, предназначение, ползване и категория', 'District, purpose, use and category') : pick('Предназначение, ползване и категория', 'Purpose, use and category')}</small></span>{cadastralCount > 0 && <span className="filter-active-count">{cadastralCount}</span>}<ChevronDown size={17} aria-hidden="true" /></summary>
-        <section className="cadastre-filters" aria-label={t('filter.cadastreTitle')}>
-        {!cadastralAvailable && <p className="filter-selection-help">{options ? t('filter.cadastreUnavailable') : t('filter.cadastreLoading')}</p>}
-        <div className="cadastre-filter-controls">{CADASTRAL_FACETS.map((facet) => <CadastralFacetSelect key={facet.field} id={id + '-' + facet.field} label={t(facet.label)} selected={filters[facet.field]} options={Array.isArray(cadastralOptions?.[facet.options]) ? cadastralOptions[facet.options] : []} available={cadastralAvailable} onChange={(selected) => update({ [facet.field]: selected })} t={t} lang={lang} />)}</div>
-        <p className="filter-field-help">{pick('Няколко стойности в едно поле са алтернативи.', 'Multiple values within one field are alternatives.')}</p>
-        <details className="filter-help-details"><summary>{pick('Как се комбинират тези условия?', 'How do these conditions combine?')}<ChevronDown size={14} aria-hidden="true" /></summary><div><p>{t('filter.cadastreCombineHelp')}</p><p>{t('filter.cadastreEvidenceHelp')}</p></div></details>
-        {cadastralAvailable && cadastralOptions.source_url && <a className="filter-area-source" href={cadastralOptions.source_url} target="_blank" rel="noreferrer">{t('filter.parcelAreaSource')}</a>}
-        </section>
-      </details>
-      <details className="filter-disclosure filter-document-disclosure" ref={advancedDisclosure}>
-        <summary className="filter-disclosure-heading"><span><strong>{pick('Подробности за документите', 'Document details')}</strong><small>{advancedCount ? pick('Активни условия: ', 'Active conditions: ') + advancedCount : pick('Район, описание и посочен адрес', 'District, description and stated address')}</small></span>{advancedCount > 0 && <span className="filter-active-count">{advancedCount}</span>}<ChevronDown size={17} aria-hidden="true" /></summary>
-        <div className="filter-advanced-body">
-          {advancedDisabled && <p className="filter-selection-help">{noRecords ? t('filter.advancedNeedsRecords') : options ? t('filter.advancedUnavailable') : t('filter.advancedLoading')}</p>}
-          <fieldset disabled={advancedDisabled} className="filter-advanced-fields">
-            <legend className="sr-only">{t('filter.more')}</legend>
-            <label className="filter-field" htmlFor={id + '-district'}><span>{t('filter.district')}</span><select id={id + '-district'} value={filters.district} onChange={(event) => update({ district: event.target.value })}><option value="">{t('filter.allDistricts')}</option>{districts.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
-            <label className="filter-field" htmlFor={id + '-description'}><span>{t('filter.descriptionTag')}</span><select id={id + '-description'} value={filters.descriptionTag} onChange={(event) => update({ descriptionTag: event.target.value })}><option value="">{t('filter.anyDescription')}</option>{descriptions.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select><small>{t('filter.descriptionTagHelp')}</small></label>
-            <label className="filter-address-option"><input type="checkbox" checked={filters.hasAddress} onChange={(event) => update({ hasAddress: event.target.checked })} /><span>{t('filter.hasAddress')}<small>{t('filter.addressHelp')}</small></span></label>
-          </fieldset>
-          {!advancedDisabled && <p className="filter-selection-help">{t('filter.combineHelp')}</p>}
-        </div>
-      </details>
-      <details className="filter-help-details filter-method-help"><summary>{pick('Как да четем резултатите?', 'How should results be interpreted?')}<ChevronDown size={14} aria-hidden="true" /></summary><div><p>{t('filter.note')}</p><p>{t('filter.noRecordsHelp')}</p></div></details>
-    </section>
-    </>
-  );
+          {state === 'with' && <DocumentPeriod id={`${id}-${type}-period`} label={label} range={filters.documentDates[type]} latest={latestDate(options, type)} onChange={(range) => setDocuments({}, { [type]: range })} />}
+        </div>;
+      })}
+      {withoutAct && <p className="property-filters-note">{pick('Без Акт 16 вероятно още не е построено, но не е сигурно: част от удостоверенията не посочват точен имот.', 'Without Act 16 the project is probably not finished, but not certainly: some certificates do not state an exact plot.')}</p>}
+      {stateOf('building_permits') === 'with' && onOpenPermitList && <button type="button" className="permit-list-link" onClick={() => onOpenPermitList({ from: filters.documentDates.building_permits.from })}>{pick('Виж разрешенията като списък', 'See the permits as a list')}<ArrowRight size={14} aria-hidden="true" /></button>}
+    </div>
+
+    <div className="property-filters-group">
+      <h3><label htmlFor={id + '-kind'}>{pick('Вид строеж', 'Kind of project')}</label></h3>
+      <select id={id + '-kind'} value={filters.descriptionTag} disabled={!documentsAvailable || (noRecords && !filters.descriptionTag)} onChange={(event) => update({ descriptionTag: event.target.value })}><option value="">{pick('Всички', 'Any')}</option>{descriptions.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select>
+    </div>
+
+    <div className="property-filters-group" role="group" aria-labelledby={id + '-area'}>
+      <h3 id={id + '-area'}>{pick('Площ на терена, м²', 'Land area, m²')}</h3>
+      <div className="property-filters-pair">
+        <input type="number" min="0" max="1000000000" step="any" inputMode="decimal" placeholder={pick('От', 'From')} aria-label={t('filter.areaMin')} disabled={!areaAvailable} value={filters.areaMin} aria-invalid={areaError || undefined} onChange={(event) => update({ areaMin: event.target.value })} />
+        <input type="number" min="0" max="1000000000" step="any" inputMode="decimal" placeholder={pick('До', 'To')} aria-label={t('filter.areaMax')} disabled={!areaAvailable} value={filters.areaMax} aria-invalid={areaError || undefined} onChange={(event) => update({ areaMax: event.target.value })} />
+      </div>
+      {areaError && <p className="property-filters-error" role="alert">{t('filter.areaRangeError')}</p>}
+    </div>
+
+    <details className="property-filters-more" ref={moreDisclosure}>
+      <summary><span>{pick('Още за терена', 'More about the land')}</span>{cadastralCount > 0 && <b>{cadastralCount}</b>}<ChevronDown size={17} aria-hidden="true" /></summary>
+      {options && !cadastralAvailable && <p className="property-filters-note">{t('filter.cadastreUnavailable')}</p>}
+      <div className="cadastre-filter-controls">{CADASTRAL_FACETS.map((facet) => <CadastralFacetSelect key={facet.field} id={id + '-' + facet.field} label={pick(facet.bg, facet.en)} selected={filters[facet.field]} options={Array.isArray(cadastralOptions?.[facet.options]) ? cadastralOptions[facet.options] : []} available={cadastralAvailable} onChange={(selected) => update({ [facet.field]: selected })} t={t} lang={lang} />)}</div>
+    </details>
+
+    <details className="property-filters-help">
+      <summary>{pick('Откъде са данните и какво значат?', 'Where does the data come from?')}<ChevronDown size={14} aria-hidden="true" /></summary>
+      <p>{pick('Документите са от публичните общински регистри, а имотите и площите — от кадастъра (АГКК). Показваме документ към имот само при точен кадастрален номер. Затова „Няма“ означава, че не е намерен свързан документ, а не че със сигурност не съществува.', 'Documents come from public municipal registers; plots and areas come from the cadastre (AGCC). A document is shown for a plot only with an exact cadastral number, so “Lacks” means no linked document was found, not that none exists.')}</p>
+      <p>{pick('Видът на строежа се определя по думи в описанието. Площта е на терена, не на сградата.', 'The kind of project is found by words in its description. The area is of the land, not of the building.')}</p>
+    </details>
+  </section>;
 }
