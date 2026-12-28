@@ -11,6 +11,11 @@
    ],
    "options": [
     {
+     "key": "work-new",
+     "bg": "Нова сграда",
+     "en": "New building"
+    },
+    {
      "key": "work-network",
      "bg": "Мрежи, пътища и инсталации",
      "en": "Networks, roads and installations"
@@ -29,11 +34,6 @@
      "key": "work-renewal",
      "bg": "Ремонт и обновяване",
      "en": "Repair and renewal"
-    },
-    {
-     "key": "work-new",
-     "bg": "Нова сграда",
-     "en": "New building"
     },
     {
      "key": "work-other",

@@ -11,7 +11,7 @@ import re
 from collections import Counter
 from datetime import date
 
-from document_facts import BITS, FACT_MASK, GROUPS, fact_bits
+from document_facts import BITS, FACT_MASK, GROUPS, fact_bits, shown
 from project_scale import LARGE, WHOLE, project_scale
 
 REFERENCE_FORMAT = "tuple-v2-facets"
@@ -43,7 +43,7 @@ PROJECT_SCALES = (
 SCALE_MASK = WHOLE | LARGE
 
 FACT_GROUPS = [{"key": group["key"], "label_bg": group["bg"], "label_en": group["en"], "sources": list(group["sources"]),
-                "options": [{"key": item["key"], "label_bg": item["bg"], "label_en": item["en"], "bit": BITS[item["key"]]} for item in group["options"]]} for group in GROUPS]
+                "options": [{"key": item["key"], "label_bg": item["bg"], "label_en": item["en"], "bit": BITS[item["key"]]} for item in shown(group)]} for group in GROUPS]
 # What a register states about its documents, under one name for each meaning.
 REGISTER_FIELDS = (
     ("number", "Номер на документа", "Document number", ("№", "номер", "удостоверение", "разрешение за строеж", "виза")),

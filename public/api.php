@@ -5,7 +5,7 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
 // Keep these v2 bounds synchronized with build_registry_snapshot.py.
-const REGISTRY_MAX_INDEX_BYTES = 8 * 1024 * 1024;
+const REGISTRY_MAX_INDEX_BYTES = 9500000;
 const REGISTRY_MAX_DATASET_BYTES = 128 * 1024 * 1024;
 const REGISTRY_MAX_DOCUMENTS = 100000;
 const CADASTRE_MAX_INDEX_BYTES = 16 * 1024 * 1024;

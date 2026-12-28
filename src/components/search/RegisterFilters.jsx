@@ -220,7 +220,7 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
       <p className="property-filters-note">{pick(...SCALES.find(([value]) => value === filters.scale).slice(3))}</p>
     </div>}
 
-    {factGroups.length > 0 && !noRecords && <FactFilters groups={factGroups} registers={options.registers} selected={filters.facts} types={filters.recordTypes} onChange={setFacts} />}
+    {factGroups.length > 0 && !noRecords && <FactFilters groups={factGroups} selected={filters.facts} onChange={setFacts} />}
     {(!options?.fact_groups?.length || filters.descriptionTag) && <div className="property-filters-group">
       <h3><label htmlFor={id + '-kind'}>{pick('Вид строеж', 'Kind of project')}</label></h3>
       <select id={id + '-kind'} value={filters.descriptionTag} disabled={!documentsAvailable || (noRecords && !filters.descriptionTag)} onChange={(event) => update({ descriptionTag: event.target.value })}><option value="">{pick('Всички', 'Any')}</option>{descriptions.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select>

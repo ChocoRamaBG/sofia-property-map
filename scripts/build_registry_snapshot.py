@@ -22,7 +22,7 @@ from registry_facets import REFERENCE_FORMAT, build_filter_facets
 MAX_BYTES = 10 * 1024 * 1024
 MAX_LOCAL_BYTES = 128 * 1024 * 1024
 MAX_SHARD_BYTES = 1024 * 1024
-MAX_INDEX_BYTES = 8 * 1024 * 1024
+MAX_INDEX_BYTES = 9_500_000  # The host refuses files over 10 MB.
 MAX_MANIFEST_BYTES = 256 * 1024
 MAX_DOCUMENTS = 100000
 MAX_INDEX_PARCELS = 50000
@@ -239,7 +239,7 @@ def write_sharded_snapshot(snapshot: dict, output: Path) -> tuple[dict, int]:
         raise ValueError("Parcel lookup index exceeds the API limit of 50,000 identifiers")
     index_payload = json_bytes(index)
     if len(index_payload) > MAX_INDEX_BYTES:
-        raise ValueError("Parcel lookup index exceeds 8 MiB; retain the hosted snapshot and review storage")
+        raise ValueError("Parcel lookup index exceeds 9.5 MB; retain the hosted snapshot and review storage")
     manifest = {
         "version": 2, "snapshot_id": snapshot_id, "generated_at": snapshot["generated_at"],
         "index": {"file": "index.json", "bytes": len(index_payload), "sha256": hashlib.sha256(index_payload).hexdigest()},

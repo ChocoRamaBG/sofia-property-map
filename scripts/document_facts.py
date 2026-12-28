@@ -90,6 +90,13 @@ GROUPS = (
         option("basis-temporary", "Временни обекти", "Temporary structures", field="basis", match=r"чл\.? ?(?:49|5[0-6])(?![0-9])"),
     )},
 )
+
+
+def shown(group: dict) -> list[dict]:
+    """Rules run in their own order; people see the new building first."""
+    return sorted(group["options"], key=lambda item: item["key"] != "work-new")
+
+
 FIRST_BIT = 7  # Bits 0-6 hold description tags and project sizes.
 BITS = {item["key"]: 1 << position for position, item in enumerate((item for group in GROUPS for item in group["options"]), FIRST_BIT)}
 FACT_MASK = sum(BITS.values())

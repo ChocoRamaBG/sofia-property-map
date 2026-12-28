@@ -112,7 +112,7 @@ def render() -> str:
 
 def labels() -> str:
     return json.dumps({"groups": [{"key": group["key"], "bg": group["bg"], "en": group["en"], "sources": group["sources"],
-                                   "options": [{"key": item["key"], "bg": item["bg"], "en": item["en"]} for item in group["options"]]} for group in rules.GROUPS],
+                                   "options": [{"key": item["key"], "bg": item["bg"], "en": item["en"]} for item in rules.shown(group)]} for group in rules.GROUPS],
                        "numbers": [{"key": key, "bg": bg, "en": en, "unit": unit} for key, bg, en, unit, *_ in rules.NUMBERS]}, ensure_ascii=False, indent=1) + "\n"
 
 

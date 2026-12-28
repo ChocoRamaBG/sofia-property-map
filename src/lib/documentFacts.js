@@ -31,3 +31,9 @@ export function withoutRepeats(documents) {
   const dated = new Set(documents.filter((document) => document.issued_at && same(document) !== '||').map(same));
   return documents.filter((document) => document.issued_at || document.record_key || !dated.has(same(document)));
 }
+
+/** Published groups that this city's registers really state, without empty options. */
+export function statedGroups(groups = [], selected = []) {
+  return groups.map((group) => ({ ...group, options: group.options.filter((option) => option.document_count > 0 || selected.includes(option.key)) }))
+    .filter((group) => group.options.reduce((total, option) => total + option.document_count, 0) >= 10 || group.options.some((option) => selected.includes(option.key)));
+}
