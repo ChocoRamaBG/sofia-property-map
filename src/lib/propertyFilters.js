@@ -20,8 +20,10 @@ const CADASTRE_KEY_PATTERNS = {
   cadastreUses: /^use-[a-f0-9]{16}$/,
   cadastrePropertyTypes: /^property-[a-f0-9]{16}$/,
 };
+// 'whole' is any complete building; 'large' leaves out single-family houses and villas.
+export const PROJECT_SCALES = ['large', 'whole'];
 const DESCRIPTION_TAGS = ['housing', 'business', 'infrastructure', 'public', 'parking'];
-const FILTER_QUERY_KEYS = ['record_type', 'record_types', 'exclude_types', 'match', 'district', 'date_from', 'date_to', 'has_address', 'description_tag', 'area_min_m2', 'area_max_m2', 'search_terms', 'search_match',
+const FILTER_QUERY_KEYS = ['record_type', 'record_types', 'exclude_types', 'match', 'district', 'date_from', 'date_to', 'has_address', 'description_tag', 'scale', 'area_min_m2', 'area_max_m2', 'search_terms', 'search_match',
   ...Object.values(CADASTRE_FILTERS),
   ...Object.values(DOCUMENT_DATE_FILTERS).flatMap((prefix) => [prefix + '_date_from', prefix + '_date_to'])];
 
@@ -70,6 +72,7 @@ export function normalizePropertyFilters(value = {}) {
     ])),
     hasAddress: !noRecords && Boolean(value.hasAddress),
     descriptionTag: !noRecords && DESCRIPTION_TAGS.includes(value.descriptionTag) ? value.descriptionTag : '',
+    scale: !noRecords && PROJECT_SCALES.includes(value.scale) ? value.scale : '',
   };
 }
 
@@ -90,6 +93,7 @@ export function propertyFilterParams(value) {
     })),
     ...(filters.hasAddress ? { has_address: '1' } : {}),
     ...(filters.descriptionTag ? { description_tag: filters.descriptionTag } : {}),
+    ...(filters.scale ? { scale: filters.scale } : {}),
     ...(filters.areaMin !== '' ? { area_min_m2: filters.areaMin } : {}),
     ...(filters.areaMax !== '' ? { area_max_m2: filters.areaMax } : {}),
     ...Object.fromEntries(Object.entries(CADASTRE_FILTERS).filter(([field]) => filters[field].length).map(([field, param]) => [param, filters[field].join(',')])),
@@ -98,7 +102,7 @@ export function propertyFilterParams(value) {
 
 export function activeFilterCount(value) {
   const filters = normalizePropertyFilters(value);
-  return filters.recordTypes.length + filters.excludeTypes.length + Number(Boolean(filters.district)) + Number(Boolean(filters.dateFrom || filters.dateTo)) + Number(filters.hasAddress) + Number(Boolean(filters.descriptionTag))
+  return filters.recordTypes.length + filters.excludeTypes.length + Number(Boolean(filters.district)) + Number(Boolean(filters.dateFrom || filters.dateTo)) + Number(filters.hasAddress) + Number(Boolean(filters.descriptionTag)) + Number(Boolean(filters.scale))
     + Object.values(filters.documentDates).filter((range) => range.from || range.to).length
     + Number(filters.areaMin !== '' || filters.areaMax !== '')
     + Object.keys(CADASTRE_FILTERS).filter((field) => filters[field].length).length
@@ -135,7 +139,7 @@ export function readPropertyFilters() {
     documentDates: Object.fromEntries(Object.entries(DOCUMENT_DATE_FILTERS).map(([type, prefix]) => [type, {
       from: params.get(prefix + '_date_from'), to: params.get(prefix + '_date_to'),
     }])),
-    hasAddress: params.get('has_address') === '1', descriptionTag: params.get('description_tag'),
+    hasAddress: params.get('has_address') === '1', descriptionTag: params.get('description_tag'), scale: params.get('scale'),
     areaMin: params.get('area_min_m2'), areaMax: params.get('area_max_m2'),
     ...Object.fromEntries(Object.entries(CADASTRE_FILTERS).map(([field, param]) => [field, (params.get(param) || '').split(',')])),
   });

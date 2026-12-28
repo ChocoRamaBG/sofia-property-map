@@ -381,7 +381,7 @@ export default function Home() {
     const selectedTypes = value.type === 'all' ? mapTypes : String(value.type || '').split(',').filter((type) => mapTypes.includes(type));
     const year = /^\d{4}$/.test(String(value.year || '')) ? String(value.year) : '';
     const phrases = value.q ? [value.q] : [];
-    handleFilterChange({ recordTypes: selectedTypes, match: 'any', dateFrom: value.date_from || (year ? `${year}-01-01` : ''), dateTo: value.date_to || (year ? `${year}-12-31` : ''), district: value.district || '', searchTerms: phrases });
+    handleFilterChange({ recordTypes: selectedTypes, match: 'any', dateFrom: value.date_from || (year ? `${year}-01-01` : ''), dateTo: value.date_to || (year ? `${year}-12-31` : ''), district: value.district || '', searchTerms: phrases, scale: value.scale || '' });
     fitSearchResults.current = phrases.length > 0;
     setReturnToDevelopment(true); changeWorkspace('map');
     mapRef.current?.setView(INITIAL_VIEW.center, CITY.overviewZoom, { animate: false });
@@ -393,8 +393,8 @@ export default function Home() {
     setSearchTab('records');
     if (isMobile) setSearchOpen(true);
   }, [handleFilterChange, isMobile]);
-  const openPermitList = useCallback(({ from }) => {
-    setPermitListRequest((current) => ({ id: (current?.id || 0) + 1, date_from: from, type: 'building_permits' }));
+  const openPermitList = useCallback(({ from, scale }) => {
+    setPermitListRequest((current) => ({ id: (current?.id || 0) + 1, date_from: from, scale: scale || '', type: 'building_permits' }));
     changeWorkspace('activity');
   }, [changeWorkspace]);
   const editFilters = useCallback(() => {

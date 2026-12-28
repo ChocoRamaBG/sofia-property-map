@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/project-scale.php';
 
 // Loaded by the read-only API after its registry and database validation.
 // Keep this module free of filesystem writes, contacts and ownership inference.
@@ -92,13 +93,15 @@ function development_params(): array {
     if (!in_array($period, ['month', 'year'], true)) throw new InvalidArgumentException('Invalid development grouping period.');
     $investor = optional_filter_string('investor', 10) ?? 'any';
     if (!in_array($investor, ['any', 'known'], true)) throw new InvalidArgumentException('Invalid published contracting-authority filter.');
+    $scale = optional_filter_string('scale', 10);
+    if ($scale !== null && !isset(PROJECT_SCALE_BITS[$scale])) throw new InvalidArgumentException('Invalid project scale filter.');
     $savedIds = development_saved_ids();
     $district = optional_filter_string('district', 200);
     $query = optional_filter_string('q', 120);
     foreach ([$district, $query] as $value) if ($value !== null && !preg_match('//u', $value)) throw new InvalidArgumentException('Development text filters must use UTF-8.');
     return ['types' => $types, 'year' => $year ?: null, 'date_from' => $dates['from'], 'date_to' => $dates['to'],
         'district' => $district === null ? null : development_normalize($district), 'investor' => $investor,
-        'q' => $query, 'period' => $period,
+        'q' => $query, 'period' => $period, 'scale' => $scale,
         'saved_ids' => $savedIds,
         'offset' => development_integer_param('offset', 0, 0, 2000), 'limit' => development_integer_param('limit', 20, 1, 50)];
 }
@@ -217,6 +220,11 @@ function development_matches(array $document, array $fields, ?string $district, 
             implode(' ', $document['cadastral_ids'])];
         foreach ($investors as $investor) $values[] = $investor['value'];
         if (strpos(development_normalize(implode("\n", $values)), development_normalize($params['q'])) === false) return false;
+    }
+    // Last, because it reads the whole description.
+    if (($params['scale'] ?? null) !== null) {
+        $description = development_field($fields, ['обект', 'строеж/обект', 'строеж / обект', 'object', 'construction / object']);
+        if ($description === null || (project_scale($description) & PROJECT_SCALE_BITS[$params['scale']]) === 0) return false;
     }
     return true;
 }

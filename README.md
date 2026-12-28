@@ -26,6 +26,10 @@ To release a change that affects both code and city data: run **Publish SofiaPer
 
 A visitor can collect up to 100 plots per city. The list and its names stay in `localStorage`; `api.php?action=plots&ids=` (at most 20 identifiers) returns their verified shapes at any zoom, independent of filters. The highlighted layer uses screen-pixel line widths so small plots stay visible, and the rest of the map can be hidden.
 
+## Project size
+
+`scale=whole` keeps documents for complete buildings (new buildings, added floors, extensions, whole-building conversion or renovation); `scale=large` also leaves out single-family houses and villas. `scripts/project_scale.py` reads the stated description, because registers rarely state a size: the first thing named is the subject, so a cable to a building is not a building. Edit only that file, add real examples to `scripts/test_project_scale.py`, run `scripts/generate_project_scale_php.py`, then run **Publish SofiaPermits website** followed by **Rebuild register filters from published observations**.
+
 ## Map and search filters
 
 The filter panel is identical in every city: one row for each document type (any, has, lacks), with an issue period under a required type, then kind of project, land area and cadastral attributes. A register that a city does not publish stays visible as having no data. Rows combine with `match=all`; older links with `match=any`, `no_records`, a stated district or a shared date range still work. Plot details name only companies stated as client or construction supervisor (`companies` on each document), never natural persons.

@@ -139,6 +139,27 @@ class BurgasApiTests(unittest.TestCase):
         self.assertEqual(self.viewport(record_types='projecting_visas')['total'], 0)
         self.assertEqual(self.viewport(cadastre_districts='burgas-district-00')['total'], 1100)
 
+    def test_only_whole_buildings(self):
+        permits = dict(record_types='building_permits')
+        self.assertEqual({scale['key']: scale['document_count'] > 0 for scale in self.request(action='meta')['filter_options']['project_scales']}, {'whole': True, 'large': True})
+        self.assertEqual(self.viewport(**permits)['total'], 4)
+        for scale in ('whole', 'large'):
+            self.assertEqual(self.viewport(**permits, scale=scale)['total'], 2)  # Not the cable or the refit.
+            self.assertEqual(self.request(action='development', type='building_permits', scale=scale)['totals']['documents'], 2)
+        self.assertIn('error', self.viewport(**permits, scale='huge'))
+
+    def test_earlier_snapshots_without_project_size_stay_readable(self):
+        import build_registry_snapshot as builder
+        from unittest.mock import patch
+        from registry_facets import build_filter_facets
+        with tempfile.TemporaryDirectory(prefix='burgas-v1-') as temporary, patch.object(builder, 'build_filter_facets', lambda documents: build_filter_facets(documents, 1)):
+            root = Path(temporary)
+            prepare_site(root, registers.build(captured_registers(), None)[0])
+            permits = dict(record_types='building_permits')
+            self.assertEqual(viewport(root, **permits, description_tag='housing')['total'], 2)
+            self.assertEqual(request(root, action='meta')['filter_options']['project_scales'], [])
+            self.assertIn('error', viewport(root, **permits, scale='large'))
+
     def test_permit_without_another_document_type(self):
         permits = dict(record_types='building_permits')
         self.assertEqual(self.viewport(**permits)['total'], 4)

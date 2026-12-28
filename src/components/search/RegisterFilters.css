@@ -75,3 +75,8 @@
   .property-filters select, .property-filters input[type="number"], .property-filters input[type="date"], .property-filters .cadastre-filter-search > input { font-size: 16px; }
   .document-choice-states span { min-height: 38px; }
 }
+
+.project-scale { width: 100%; }
+.project-scale > label { flex: 1 1 auto; }
+.project-scale span { min-height: 38px; white-space: nowrap; }
+.document-choice-states [data-state="scale"] input:checked + span { background: #1c6b54; color: #fff; }

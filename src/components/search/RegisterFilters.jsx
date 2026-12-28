@@ -15,6 +15,12 @@ const DOCUMENTS = [
 ];
 const AVAILABLE = DOCUMENTS.map(([type]) => type).filter((type) => CITY.registers.includes(type));
 const MONTHS = [1, 3, 6, 12];
+const SCALES = [
+  ['large', 'Големи сгради', 'Large buildings', 'Блокове, офиси, хотели, складове, надстройки и обновяване на цяла сграда.', 'Apartment blocks, offices, hotels, warehouses, added floors and whole-building renovation.'],
+  ['whole', 'И къщи', 'And houses', 'Всички цели сгради, включително еднофамилни къщи и вили.', 'All complete buildings, including single-family houses and villas.'],
+  ['', 'Всичко', 'Everything', 'Включва и кабели, фотоволтаици, огради, гаражи и ремонти на апартаменти.', 'Also includes cables, solar panels, fences, garages and apartment refits.'],
+];
+const KINDS = { housing: ['Жилища', 'Housing'], business: ['Търговия, офиси, хотели', 'Shops, offices, hotels'], infrastructure: ['Инфраструктура', 'Infrastructure'], public: ['Обществени сгради', 'Public buildings'], parking: ['С гаражи или паркинг', 'With garages or parking'] };
 const NO_DATES = { from: '', to: '' };
 const CADASTRAL_FACETS = [
   // A city without cadastral districts has one source, so the choice would do nothing.
@@ -112,6 +118,7 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
   const cadastralOptions = options?.cadastre;
   const cadastralAvailable = cadastralOptions?.available === true;
   const documentsAvailable = options?.available === true;
+  const scaleAvailable = options?.project_scales?.length > 0;
   const areaAvailable = options?.parcel_area?.available === true;
   const areaError = invalidFilterArea(filters);
   const update = (patch) => onChange({ ...filters, ...patch });
@@ -120,7 +127,10 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
   const setDocuments = (states, dates = {}, extra = {}) => {
     const next = Object.fromEntries(AVAILABLE.map((type) => [type, states[type] ?? stateOf(type)]));
     const required = AVAILABLE.filter((type) => next[type] === 'with');
-    update({
+    // Asking for a document means asking for real buildings, until the person
+    // widens it. Without a required document there is nothing to measure.
+    const scale = !required.length || !scaleAvailable ? '' : filters.recordTypes.length && !noRecords ? filters.scale : 'large';
+    update({ scale,
       recordTypes: required, excludeTypes: AVAILABLE.filter((type) => next[type] === 'without'), match: 'all',
       documentDates: Object.fromEntries(Object.keys(filters.documentDates).map((type) => [type, required.includes(type) ? dates[type] ?? filters.documentDates[type] : NO_DATES])),
       dateFrom: '', dateTo: '', ...extra,
@@ -130,12 +140,13 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
   const latestPermit = latestDate(options, 'building_permits');
   const upcomingFrom = latestPermit && monthsBefore(latestPermit, 12);
   const upcoming = Boolean(upcomingFrom) && stateOf('building_permits') === 'with' && stateOf('exploitation_certificates') === 'without'
-    && filters.documentDates.building_permits.from === upcomingFrom && !filters.documentDates.building_permits.to;
+    && filters.documentDates.building_permits.from === upcomingFrom && !filters.documentDates.building_permits.to
+    && (!scaleAvailable || filters.scale === 'large');
   const toggleUpcoming = () => setDocuments(upcoming
     ? { building_permits: 'any', exploitation_certificates: 'any' }
-    : { building_permits: 'with', exploitation_certificates: 'without', projecting_visas: 'any' }, { building_permits: { from: upcomingFrom, to: '' } });
+    : { building_permits: 'with', exploitation_certificates: 'without', projecting_visas: 'any' }, { building_permits: { from: upcomingFrom, to: '' } }, { scale: upcoming || !scaleAvailable ? '' : 'large' });
 
-  const descriptions = (options?.description_tags || []).map((item) => ({ key: item.key, label: lang === 'bg' ? item.label_bg || item.key : item.label_en || item.label_bg || item.key }));
+  const descriptions = (options?.description_tags || []).map((item) => ({ key: item.key, label: KINDS[item.key]?.[lang === 'bg' ? 0 : 1] || item.key }));
   // Conditions that arrive with an older link or from the document list have no
   // control of their own here, so they stay visible and removable.
   const carried = [
@@ -153,7 +164,7 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
 
     <button type="button" className="upcoming-shortcut" aria-pressed={upcoming} disabled={!documentsAvailable || !upcomingFrom} onClick={toggleUpcoming}>
       <HardHat size={20} aria-hidden="true" />
-      <span><strong>{pick('Предстоящи строежи', 'Upcoming construction')}</strong><small>{pick('Разрешение от последните 12 месеца, без Акт 16', 'Permit from the last 12 months, no Act 16')}</small></span>
+      <span><strong>{pick('Предстоящи строежи', 'Upcoming construction')}</strong><small>{scaleAvailable ? pick('Големи сгради с разрешение от 12 месеца, без Акт 16', 'Large buildings with a permit from 12 months, no Act 16') : pick('Разрешение от последните 12 месеца, без Акт 16', 'Permit from the last 12 months, no Act 16')}</small></span>
       <i aria-hidden="true" />
     </button>
 
@@ -178,8 +189,14 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
         </div>;
       })}
       {withoutAct && <p className="property-filters-note">{pick('Без Акт 16 вероятно още не е построено, но не е сигурно: част от удостоверенията не посочват точен имот.', 'Without Act 16 the project is probably not finished, but not certainly: some certificates do not state an exact plot.')}</p>}
-      {stateOf('building_permits') === 'with' && onOpenPermitList && <button type="button" className="permit-list-link" onClick={() => onOpenPermitList({ from: filters.documentDates.building_permits.from })}>{pick('Виж разрешенията като списък', 'See the permits as a list')}<ArrowRight size={14} aria-hidden="true" /></button>}
+      {stateOf('building_permits') === 'with' && onOpenPermitList && <button type="button" className="permit-list-link" onClick={() => onOpenPermitList({ from: filters.documentDates.building_permits.from, scale: filters.scale })}>{pick('Виж разрешенията като списък', 'See the permits as a list')}<ArrowRight size={14} aria-hidden="true" /></button>}
     </div>
+
+    {scaleAvailable && filters.recordTypes.length > 0 && !noRecords && <div className="property-filters-group">
+      <h3 id={id + '-scale'}>{pick('Мащаб на строежа', 'Project size')}</h3>
+      <div className="document-choice-states project-scale" role="radiogroup" aria-labelledby={id + '-scale'}>{SCALES.map(([value, bg, en]) => <label key={value} data-state="scale"><input type="radio" name={id + '-scale'} checked={filters.scale === value} onChange={() => update({ scale: value })} /><span>{pick(bg, en)}</span></label>)}</div>
+      <p className="property-filters-note">{pick(...SCALES.find(([value]) => value === filters.scale).slice(3))}</p>
+    </div>}
 
     <div className="property-filters-group">
       <h3><label htmlFor={id + '-kind'}>{pick('Вид строеж', 'Kind of project')}</label></h3>
@@ -204,7 +221,7 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
     <details className="property-filters-help">
       <summary>{pick('Откъде са данните и какво значат?', 'Where does the data come from?')}<ChevronDown size={14} aria-hidden="true" /></summary>
       <p>{pick('Документите са от публичните общински регистри, а имотите и площите — от кадастъра (АГКК). Показваме документ към имот само при точен кадастрален номер. Затова „Няма“ означава, че не е намерен свързан документ, а не че със сигурност не съществува.', 'Documents come from public municipal registers; plots and areas come from the cadastre (AGCC). A document is shown for a plot only with an exact cadastral number, so “Lacks” means no linked document was found, not that none exists.')}</p>
-      <p>{pick('Видът на строежа се определя по думи в описанието. Площта е на терена, не на сградата.', 'The kind of project is found by words in its description. The area is of the land, not of the building.')}</p>
+      <p>{pick('Видът и мащабът на строежа се определят по описанието в документа. Регистрите рядко посочват размер, затова „Жилищна сграда“ без уточнение се брои за голяма. Площта е на терена, не на сградата.', 'The kind and size of a project are read from its description. Registers rarely state a size, so “Residential building” without more detail counts as large. The area is of the land, not of the building.')}</p>
     </details>
   </section>;
 }
