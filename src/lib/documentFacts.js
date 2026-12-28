@@ -18,6 +18,25 @@ export function scaleForFacts(selected, scale) {
   return scale === 'large' && selected.includes('building-house') ? 'whole' : scale;
 }
 
+/** Why a document answers the current filters: its type, size, facts and period. */
+export function documentMatches(source, document, filters) {
+  if (!filters || !(filters.recordTypes.length || filters.facts.length || filters.scale)) return false;
+  const type = source.startsWith('exploitation_certificates') ? 'exploitation_certificates' : source;
+  if (filters.recordTypes.length && !filters.recordTypes.includes(type)) return false;
+  if (filters.scale && type !== 'projecting_visas' && !((document.facts?.scale || 0) & (filters.scale === 'large' ? 64 : 32))) return false;
+  const range = filters.documentDates?.[type];
+  if (range && ((range.from && !(document.issued_at >= range.from)) || (range.to && !(document.issued_at <= range.to)))) return false;
+  return FACT_GROUPS.every((group) => {
+    const wanted = group.options.filter((option) => filters.facts.includes(option.key));
+    return !wanted.length || wanted.some((option) => document.facts?.keys?.includes(option.key));
+  });
+}
+
+/** The matching document first, then projects for a whole building, then the newest. */
+export const documentOrder = (source, filters) => (a, b) => Number(documentMatches(source, b, filters)) - Number(documentMatches(source, a, filters))
+  || Number(Boolean(b.facts?.scale)) - Number(Boolean(a.facts?.scale))
+  || String(b.issued_at || '').localeCompare(String(a.issued_at || ''));
+
 const text = (value) => String(value ?? '').toLocaleLowerCase('bg-BG').replace(/[\s"'„“”]+/g, ' ').trim();
 
 /** An older export repeated some documents without their number and date. Leave

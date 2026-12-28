@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { CITY } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
 import { displayDate, REGISTER_COLORS } from '@/lib/registerUi';
+import { factOption } from '@/lib/documentFacts';
 import './PlotSummary.css';
 
 const DOCUMENTS = [
@@ -19,12 +20,14 @@ export default function PlotSummary({ cadastre, sources, onOpenSource }) {
   const rows = DOCUMENTS.map(([type, bg, en]) => {
     const linked = sources.filter((source) => source.code.startsWith(type) && source.documents?.length);
     const documents = linked.flatMap((source) => source.documents);
-    return { type, label: pick(bg, en), code: linked[0]?.code, count: documents.length, latest: documents.map((document) => document.issued_at || '').sort().at(-1), published: CITY.registers.includes(type) };
+    // Say what the main document is about: a permit for a cable is no building.
+    const work = factOption(documents[0]?.facts?.keys?.find((key) => key.startsWith('work-')))?.option;
+    return { type, about: work && pick(work.bg, work.en), date: documents[0]?.issued_at, label: pick(bg, en), code: linked[0]?.code, count: documents.length, published: CITY.registers.includes(type) };
   });
   return <section className="plot-summary" aria-label={pick('Накратко за имота', 'Plot at a glance')}>
     {facts.length > 0 && <dl>{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
     <ul>{rows.map((row) => <li key={row.type}>
-      {row.count ? <button type="button" onClick={() => onOpenSource(row.code)} style={{ '--document-color': REGISTER_COLORS[row.type] }}><i aria-hidden="true" /><span><strong>{row.label}</strong><small>{row.latest ? displayDate(row.latest, lang) : pick('Без посочена дата', 'No date stated')}{row.count > 1 && pick(` · ${row.count} документа`, ` · ${row.count} documents`)}</small></span><ChevronRight size={17} aria-hidden="true" /></button>
+      {row.count ? <button type="button" onClick={() => onOpenSource(row.code)} style={{ '--document-color': REGISTER_COLORS[row.type] }}><i aria-hidden="true" /><span><strong>{row.label}</strong><small>{row.about && `${row.about} · `}{row.date ? displayDate(row.date, lang) : pick('Без посочена дата', 'No date stated')}{row.count > 1 && pick(` · ${row.count} документа`, ` · ${row.count} documents`)}</small></span><ChevronRight size={17} aria-hidden="true" /></button>
         : <div><i aria-hidden="true" /><span>{row.label}</span><em>{row.published ? pick('Не е намерен', 'Not found') : pick(`Няма данни за ${CITY.bg}`, `No data for ${CITY.en}`)}</em></div>}
     </li>)}</ul>
     {!rows[1].count && <p>{pick('Липсата на Акт 16 тук не доказва, че няма построена сграда.', 'A missing Act 16 here does not prove that nothing is built.')}</p>}

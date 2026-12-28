@@ -32,6 +32,8 @@ function project_scale(string $description): int {
     foreach (['LEAD', 'AMENDS', 'LEAD'] as $rule) $subject = preg_replace('~' . PROJECT_SCALE_RULES[$rule] . '~u', '', $subject);
     $subject = trim($subject);
     if ($subject === '' || project_scale_match('AUXILIARY', $subject, true)) return 0;
+    $standalone = project_scale_match('STANDALONE', $subject, true) !== null;
+    if (!$standalone && project_scale_match('UNIT', project_scale_head($subject, 220)) && !project_scale_match('RENEWAL', $subject, true)) return 0;
     $extension = project_scale_match('EXTENSION', project_scale_head($subject, 160));
     $renewal = project_scale_match('RENEWAL', $subject, true);
     $conversion = project_scale_match('CONVERSION', $subject, true);
@@ -47,7 +49,7 @@ function project_scale(string $description): int {
         $rest = project_scale_head(substr($subject, $renewal['end']), 170);
         $building = project_scale_match('BUILDING', $rest); $part = project_scale_match('PART', $rest);
         $whole = $building !== null && ($part === null || $building['start'] < $part['start']);
-    } elseif (!project_scale_match('MINOR', $subject, true)) {
+    } elseif (!project_scale_match('MINOR', $subject, true) && ($standalone || !project_scale_match('INTERIOR', project_scale_head($subject, 220)))) {
         $head = preg_split('~' . PROJECT_SCALE_RULES['RELATION'] . '~u', $subject, 2)[0];
         $whole = project_scale_match('BUILDING', project_scale_head($head, 120)) !== null;
     }

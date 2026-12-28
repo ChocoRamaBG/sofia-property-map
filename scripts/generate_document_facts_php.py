@@ -40,6 +40,7 @@ function document_facts(string $code, array $raw): array {
     foreach (['LEAD', 'AMENDS', 'LEAD'] as $rule) $subject = preg_replace('~' . PROJECT_SCALE_RULES[$rule] . '~u', '', $subject);
     $whole = isset($fields['object']) && (project_scale($fields['object']) & 32) !== 0;
     $texts = $fields;
+    $texts['opening'] = $words;
     $texts['object'] = trim($subject);
     $texts['category'] = str_replace('і', 'i', isset($fields['category']) ? $fields['category'] . ' категория' : $words);
     $numbers = [];
@@ -67,6 +68,7 @@ function document_facts(string $code, array $raw): array {
     foreach (DOCUMENT_FACT_GROUPS as $group) {
         if (!in_array($code, $group['sources'], true)) continue;
         foreach ($group['options'] as $option) {
+            if ($option['only'] !== null && $option['only'] !== $code) continue;
             if ($option['number'] !== null) {
                 $matched = isset($numbers[$option['number']]) && $numbers[$option['number']] >= $option['low'] && $numbers[$option['number']] < $option['high'];
             } else {
@@ -80,7 +82,8 @@ function document_facts(string $code, array $raw): array {
             if ($group['single']) break;
         }
     }
-    return ['keys' => $keys, 'numbers' => $numbers];
+    $scale = isset($fields['object']) && !in_array('work-amendment', $keys, true) ? project_scale($fields['object']) : 0;
+    return ['keys' => $keys, 'numbers' => $numbers, 'scale' => $scale];
 }
 """
 
@@ -101,7 +104,7 @@ def php(value) -> str:
 
 def render() -> str:
     groups = [{"key": group["key"], "sources": group["sources"], "single": group["single"], "options": [
-        {"key": item["key"], "bit": rules.BITS[item["key"]], "field": item["field"], "match": item["match"], "unless": item["unless"], "building": item["scope"] == rules.KIND,
+        {"key": item["key"], "bit": rules.BITS[item["key"]], "only": item["only"], "field": item["field"], "match": item["match"], "unless": item["unless"], "building": item["scope"] == rules.KIND,
          "number": item["number"], "low": item["low"], "high": item["high"]} for item in group["options"]]} for group in rules.GROUPS]
     numbers = [(key, low, high, building, patterns) for key, _, _, _, low, high, building, patterns in rules.NUMBERS]
     text = TEMPLATE

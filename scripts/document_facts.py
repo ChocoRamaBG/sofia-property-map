@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from project_scale import COMPILED, WHOLE, plain, project_scale
+from project_scale import COMPILED, REBUILT, WHOLE, plain, project_scale
 
 FIELDS = {
     "object": ("обект", "строеж/обект", "строеж / обект", "object", "construction / object"),
@@ -38,16 +38,19 @@ def category(roman: str, words: str) -> str:
     return rf"(?<![a-z0-9а-я.,]){name}(?: ?-? ?(?:ва|ра|та|рта))?(?: (?:първа|втора|трета|четвърта|пета|шеста))? категория|категория(?: на строежа)? ?[-–:]? ?{name}(?![a-z0-9а-я])"
 
 
-def option(key, bg, en, field="object", match=None, unless=None, scope=None, number=None, low=None, high=None):
-    return {"key": key, "bg": bg, "en": en, "field": field, "match": match, "unless": unless, "scope": scope, "number": number, "low": low, "high": high}
+def option(key, bg, en, field="object", match=None, unless=None, scope=None, number=None, low=None, high=None, only=None):
+    return {"only": only, "key": key, "bg": bg, "en": en, "field": field, "match": match, "unless": unless, "scope": scope, "number": number, "low": low, "high": high}
 
 
 # single: the first matching option wins. sources: registers stating this fact.
 GROUPS = (
     {"key": "work", "bg": "Какво се прави", "en": "Type of work", "sources": PROJECTS, "single": True, "options": (
+        # Finished buildings may mention a change too, so this reads permits only.
+        option("work-amendment", "Промяна в старо разрешение", "Change to an earlier permit", field="opening", only=PERMITS,
+               match=r"^[^а-я]*(?:заповед[^а-я]*)?(?:за )?(?:допълва|допълнение|преработка|изменение|изменям|промяна по време|промени по време|отегл|оттегл|отмяна|отменя|анулир)"),
         option("work-network", "Мрежи, пътища и инсталации", "Networks, roads and installations", match=NETWORK),
         option("work-extension", "Надстройка или пристройка", "Added floor or extension", match=r"^.{0,150}?" + COMPILED["EXTENSION"].pattern),
-        option("work-conversion", "Преустройство, ново предназначение", "Conversion or change of use", match=r"^.{0,90}?(?:преустр|промяна (?:на )?предназн|смяна (?:на )?предназн|приспособ|обособяв|обединяв|разделян|присъединяв)"),
+        option("work-conversion", "Преустройство, ново предназначение", "Conversion or change of use", match=r"^.{0,90}?(?:преустр|промяна (?:на )?предназн|смяна (?:на )?предназн|приспособ|обособяв|обединяв|разделян|присъединяв)|[-–] ?" + REBUILT),
         option("work-renewal", "Ремонт и обновяване", "Repair and renewal", match=r"^.{0,24}?(?:" + COMPILED["RENEWAL"].pattern + r"|укрепван|подмяна|саниране)"),
         option("work-new", "Нова сграда", "New building", match="", scope=KIND),
         option("work-other", "Огради, гаражи и друго", "Fences, garages and other", match=r"[а-я]"),
@@ -154,7 +157,7 @@ def document_facts(code: str, raw: dict) -> tuple[list[str], dict]:
     subject = COMPILED["LEAD"].sub("", COMPILED["AMENDS"].sub("", COMPILED["LEAD"].sub("", words))).strip()
     whole = bool(project_scale(fields["object"]) & WHOLE) if "object" in fields else False
     category_text = (fields["category"] if "category" in fields else words).replace("і", "i")
-    texts = {**fields, "object": subject, "category": category_text + " категория" if "category" in fields else category_text}
+    texts = {**fields, "opening": words, "object": subject, "category": category_text + " категория" if "category" in fields else category_text}
     numbers = {}
     if code != VISAS:
         for key, _, _, _, low, high, building, patterns in NUMBERS:
@@ -175,6 +178,8 @@ def document_facts(code: str, raw: dict) -> tuple[list[str], dict]:
         if code not in group["sources"]:
             continue
         for item in group["options"]:
+            if item["only"] and item["only"] != code:
+                continue
             if item["number"]:
                 matched = item["number"] in numbers and item["low"] <= numbers[item["number"]] < item["high"]
             else:
@@ -190,5 +195,8 @@ def document_facts(code: str, raw: dict) -> tuple[list[str], dict]:
     return keys, numbers
 
 
-def fact_bits(code: str, raw: dict) -> int:
-    return sum(BITS[key] for key in document_facts(code, raw)[0])
+def document_bits(code: str, raw: dict) -> int:
+    """Fact bits with the project size. A change to an old permit is no project."""
+    keys, _ = document_facts(code, raw)
+    text = stated_fields(raw).get("object", "")
+    return sum(BITS[key] for key in keys) | (project_scale(text) if text and "work-amendment" not in keys else 0)

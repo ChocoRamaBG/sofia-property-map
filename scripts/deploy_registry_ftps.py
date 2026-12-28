@@ -124,7 +124,7 @@ def checked_file(reader, descriptor: dict, limit: int) -> bytes:
     return payload
 
 
-def reconstruct(manifest_payload: bytes, reader, keep_payloads: bool = False) -> tuple[dict, dict, dict[str, bytes]]:
+def reconstruct(manifest_payload: bytes, reader, keep_payloads: bool = False, current: bool = True) -> tuple[dict, dict, dict[str, bytes]]:
     """Validate every bounded file and rebuild v1 only for local merge processing."""
     manifest = check_manifest(manifest_payload)
     index_payload = checked_file(reader, manifest["index"], MAX_INDEX_BYTES)
@@ -148,7 +148,7 @@ def reconstruct(manifest_payload: bytes, reader, keep_payloads: bool = False) ->
     if reference_format not in (None, "tuple-v1", REFERENCE_FORMAT):
         raise ValueError("Unsupported parcel reference format")
     if reference_format == REFERENCE_FORMAT:
-        validate_filter_facets(index.get("filter_facets"))
+        validate_filter_facets(index.get("filter_facets"), current)
     elif "filter_facets" in index:
         raise ValueError("Filter metadata requires the compact per-observation reference format")
     shard_files = [descriptor["file"] for descriptor in manifest["documents"]]
@@ -210,7 +210,9 @@ def reconstruct(manifest_payload: bytes, reader, keep_payloads: bool = False) ->
             documents.append(document)
     if dict(actual_counts) != counts or actual_refs != expected_refs:
         raise ValueError("Parcel references or source counts disagree with the immutable observations")
-    if reference_format == REFERENCE_FORMAT:
+    # Filter rules improve over time. A published index is proven by its checksums;
+    # only a new one must equal what today's rules read from the observations.
+    if reference_format == REFERENCE_FORMAT and current:
         actual_facets, actual_facet_refs = build_filter_facets(documents, index["filter_facets"]["version"])
         if index["filter_facets"] != actual_facets or any(actual_facet_refs.get(identity) != position for identity, position in expected_facets.items()):
             raise ValueError("Compact filter metadata disagrees with original observations")
@@ -233,7 +235,7 @@ def hosted_state(ftp: FTP_TLS, remote: str = "auto") -> tuple[str, bytes, dict]:
         raw = read_remote(ftp, ACTIVE_REMOTE, MAX_MANIFEST_BYTES)
         manifest = check_manifest(raw)
         directory = f"{SNAPSHOT_ROOT}/{manifest['snapshot_id']}"
-        snapshot, _, _ = reconstruct(raw, lambda name, limit: read_remote(ftp, f"{directory}/{name}", limit))
+        snapshot, _, _ = reconstruct(raw, lambda name, limit: read_remote(ftp, f"{directory}/{name}", limit), current=False)
         return ACTIVE_REMOTE, raw, snapshot
     if remote == V1_REMOTE and active:
         raise ValueError("A version-2 snapshot is active; use auto rather than replacing the ignored fallback")
