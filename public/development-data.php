@@ -222,7 +222,8 @@ function development_matches(array $document, array $fields, ?string $district, 
         if (strpos(development_normalize(implode("\n", $values)), development_normalize($params['q'])) === false) return false;
     }
     // Last, because it reads the whole description.
-    if (($params['scale'] ?? null) !== null) {
+    // Design visas state no description, so their size is unknown, not small.
+    if (($params['scale'] ?? null) !== null && $document['source_code'] !== 'projecting_visas') {
         $description = development_field($fields, ['обект', 'строеж/обект', 'строеж / обект', 'object', 'construction / object']);
         if ($description === null || (project_scale($description) & PROJECT_SCALE_BITS[$params['scale']]) === 0) return false;
     }

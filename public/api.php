@@ -449,7 +449,7 @@ function filter_options(?array $facets, ?array $documentDateRanges = null): arra
         'date_min' => $facets['date_min'] ?? null, 'date_max' => $facets['date_max'] ?? null, 'coverage' => $facets['coverage'] ?? []] + $dateOptions;
 }
 
-function filter_facet_matches(array $value, array $facets, array $filter): bool {
+function filter_facet_matches(array $value, array $facets, array $filter, string $type): bool {
     if ($filter['district'] !== null && ($value[0] === null || $facets['districts'][$value[0]]['key'] !== $filter['district'])) return false;
     if ($filter['date_from'] !== null && ($value[1] === null || $value[1] < $filter['date_from'])) return false;
     if ($filter['date_to'] !== null && ($value[1] === null || $value[1] > $filter['date_to'])) return false;
@@ -458,7 +458,8 @@ function filter_facet_matches(array $value, array $facets, array $filter): bool 
         $bits = ['housing' => 1, 'business' => 2, 'infrastructure' => 4, 'public' => 8, 'parking' => 16];
         if (($value[3] & $bits[$filter['description_tag']]) === 0) return false;
     }
-    if ($filter['scale'] !== null && ($value[3] & PROJECT_SCALE_BITS[$filter['scale']]) === 0) return false;
+    // Design visas state no description, so their size is unknown, not small.
+    if ($filter['scale'] !== null && $type !== 'projecting_visas' && ($value[3] & PROJECT_SCALE_BITS[$filter['scale']]) === 0) return false;
     return true;
 }
 
@@ -621,7 +622,7 @@ function load_registry_v2(string $activePath, ?array $filter = null): array {
             } elseif ($code === 'projecting_visas') {
                 $flags[$id]['has_projecting_visa'] = true;
             }
-            if ($advanced && filter_facet_matches($facets['values'][$facetPosition], $facets, $filter)) {
+            if ($advanced && filter_facet_matches($facets['values'][$facetPosition], $facets, $filter, $documentType)) {
                 $qualifyingTypes[$documentType] = true;
                 if (isset($filter['document_dates'][$documentType])
                     && scoped_document_date_matches($facets['values'][$facetPosition][1], $filter['document_dates'][$documentType])) {

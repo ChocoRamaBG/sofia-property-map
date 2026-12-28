@@ -84,6 +84,22 @@ class DevelopmentCatalogueTests(unittest.TestCase):
         self.assertEqual(result['bounds'], dict(south=42.6, north=42.6, west=23.2015, east=23.203))
         self.assertTrue(result['parcel_catalogue']['available'])
 
+    def test_design_visas_have_no_size_and_are_not_hidden_by_it(self):
+        registry = copy.deepcopy(self.registry)
+        registry['documents'][0].update(source_code='projecting_visas', raw_fields={'Район': 'Test district'})
+        registry['documents'][1]['raw_fields']['Обект'] = 'Кабел 1 kV'
+        result = self.response({'type': 'building_permits,projecting_visas', 'scale': 'large'}, registry)
+        self.assertEqual(sorted(item['source_code'] for item in result['items']), ['building_permits', 'projecting_visas'], result)
+        # The map index uses the same rule: an unknown size is not a small one.
+        runner = """
+        $source=file_get_contents($argv[1].'/api.php'); $source=substr($source,0,strpos($source,"\ntry {"));
+        $source=str_replace('__DIR__',var_export($argv[1],true),$source); eval(substr($source,5));
+        $filter=['district'=>null,'date_from'=>null,'date_to'=>null,'has_address'=>false,'description_tag'=>null,'scale'=>'large'];
+        foreach (['building_permits','projecting_visas'] as $type) foreach ([0,96] as $bits) $out[]=filter_facet_matches([null,null,0,$bits],['districts'=>[]],$filter,$type);
+        echo json_encode($out);"""
+        output = subprocess.run([PHP, '-r', runner, str(self.root)], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(output), [False, True, True, True])
+
     def test_page_hydration_does_not_limit_complete_matching_map_bounds(self):
         result = self.response({'limit': '1'})
         self.assertEqual(len(result['items']), 1)
