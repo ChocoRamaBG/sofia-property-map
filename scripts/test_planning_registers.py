@@ -46,6 +46,14 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual((rows[0]["k"], rows[0]["n"], rows[0]["d"], rows[0]["x"], rows[0]["ids"]), ("order-approve", "РВТ26-РА50-43", "2026-03-31", "изменение на план за регулация", ["68134.1980.271", "68134.1980.942"]))
         self.assertEqual([path for _, path in rows[0]["f"]], ["d5jR="])
 
+    def test_records_without_a_plot_stay_in_the_lists(self):
+        order = [*ORDER]
+        order[7] = cell("")
+        records = {"plans": p.plan_records([PLAN | {"RegionTerrain": None}]), "orders": p.order_records([order]), "change": p.change_records([CHANGE | {"Scope": "", "Employer": None}]),
+                   "reports": p.report_records([{"RegNumber": "1", "Hash": "r"}]), "control": p.control_records([CONTROL | {"Scope": None, "RegDate": None}]), "expropriation": p.expropriation_records([{"CadNumber": None}])}
+        manifest = json.loads(p.build(records, {}, "2026-12-28T00:00:00Z")["manifest.json"])
+        self.assertEqual([(row["records"], row["linked"], row["plots"]) for row in manifest["registers"]], [(1, 0, 0)] * 5 + [(0, 0, 0)])
+
     def test_interface_names_are_current(self):
         self.assertEqual(p.LABELS_FILE.read_text(encoding="utf-8"), p.labels(), "Run scripts/planning_registers.py --labels")
 

@@ -249,7 +249,7 @@ def place(text) -> str:
 
 
 def record(register: str, option: str, label: str, **values) -> dict:
-    return {"r": register, "k": option, "t": label} | {key: value for key, value in values.items() if value not in (None, "", [], False)}
+    return {"r": register, "k": option, "t": label} | {key: value for key, value in values.items() if key == "ids" or value not in (None, "", [], False)}
 
 
 def attachment(path: str) -> str:
