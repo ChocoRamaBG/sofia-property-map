@@ -10,6 +10,11 @@
     "en": "Visa requested"
    },
    {
+    "key": "visa-issued",
+    "bg": "Издадена виза",
+    "en": "Visa issued"
+   },
+   {
     "key": "plan-request",
     "bg": "Поискан нов план (ПУП)",
     "en": "New plan requested"
@@ -77,6 +82,16 @@
     "key": "council-report",
     "bg": "Доклад до общинския съвет",
     "en": "Report to the council"
+   },
+   {
+    "key": "building-passport",
+    "bg": "Технически паспорт",
+    "en": "Building passport"
+   },
+   {
+    "key": "kiosk-permit",
+    "bg": "Разрешен павилион или автомат",
+    "en": "Kiosk or vending machine permit"
    }
   ]
  },

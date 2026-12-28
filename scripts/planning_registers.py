@@ -42,6 +42,7 @@ ID = re.compile(r"(?<![0-9.])([0-9]{5}\.[0-9]{1,6}\.[0-9]{1,6})((?:\.[0-9]{1,6})
 OPTIONS = {
     "plans": (
         ("plan-visa", "Поискана виза", "Visa requested"),
+        ("visa-issued", "Издадена виза", "Visa issued"),
         ("plan-request", "Поискан нов план (ПУП)", "New plan requested"),
         ("plan-procedure", "План в процедура", "Plan in procedure"),
         ("plan-force", "Влязъл в сила план", "Plan in force"),
@@ -57,6 +58,8 @@ OPTIONS = {
     "other": (
         ("change-use", "Променено предназначение на обект", "Changed use of a unit"),
         ("council-report", "Доклад до общинския съвет", "Report to the council"),
+        ("building-passport", "Технически паспорт", "Building passport"),
+        ("kiosk-permit", "Разрешен павилион или автомат", "Kiosk or vending machine permit"),
     ),
     "limits": (
         ("limit-expropriation", "Предвидено отчуждаване", "Planned expropriation"),
@@ -362,7 +365,10 @@ def number_key(value) -> str:
     return re.sub(r"[\s№]+", "", str(value or "")).casefold()
 
 
-def build(records: dict[str, list[dict]], links: dict[str, list[tuple[str, str, list[str]]]], generated_at: str) -> dict[str, bytes]:
+LISTED = ("plans", "orders", "change", "reports", "control")
+
+
+def build(records: dict[str, list[dict]], links: dict[str, list[tuple[str, str, list[str]]]], generated_at: str, names: dict = REGISTERS, host: str = HOST, listed: tuple = LISTED) -> dict[str, bytes]:
     """Snapshot files by name. The same records always give the same bytes."""
     by_plot, years, pages = defaultdict(list), defaultdict(dict), defaultdict(dict)
     for rows in records.values():
@@ -390,8 +396,8 @@ def build(records: dict[str, list[dict]], links: dict[str, list[tuple[str, str, 
         lines.append(f"{plot}\t{sum(BITS[key] for key in present)}\t{','.join(str(years[plot][key]) for key in present)}\n")
     files["index.txt.gz"] = pack("".join(lines))
     lists = {}
-    for code in ("plans", "orders", "change", "reports", "control"):
-        rows = records[code] if code == "plans" else sorted(records[code], key=lambda row: (row.get("d", ""), row.get("n", ""), row["u"]), reverse=True)
+    for code in listed:
+        rows = records[code] if code == "plans" and host == HOST else sorted(records[code], key=lambda row: (row.get("d", ""), row.get("n", ""), row["u"]), reverse=True)
         lists[code] = []
         for start in range(0, len(rows), LIST_ROWS):
             name = f"list-{code}-{start // LIST_ROWS:02d}.jsonl.gz"
@@ -402,10 +408,10 @@ def build(records: dict[str, list[dict]], links: dict[str, list[tuple[str, str, 
     record_counts = Counter(row["k"] for rows in records.values() for row in rows)
     plot_counts = Counter(key for present in years.values() for key in present)
     registers = []
-    for code, (bg, en, path) in REGISTERS.items():
+    for code, (bg, en, path) in names.items():
         rows = records[code]
         dates = sorted(row["d"] for row in rows if row.get("d"))
-        registers.append({"code": code, "label_bg": bg, "label_en": en, "source_url": HOST + path, "records": len(rows), "linked": sum(bool(row["ids"]) for row in rows),
+        registers.append({"code": code, "label_bg": bg, "label_en": en, "source_url": host + path, "records": len(rows), "linked": sum(bool(row["ids"]) for row in rows),
                           "plots": len({plot for row in rows for plot in row["ids"]}), "date_min": dates[0] if dates else None, "date_max": dates[-1] if dates else None, "lists": lists.get(code, [])})
     content = {"version": 1, "registers": registers,
                "groups": [{"key": group, "label_bg": GROUP_LABELS[group][0], "label_en": GROUP_LABELS[group][1], "options": [

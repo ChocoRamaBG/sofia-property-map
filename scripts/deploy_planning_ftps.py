@@ -18,10 +18,11 @@ from ftplib import FTP_TLS, error_perm
 from pathlib import Path
 from uuid import uuid4
 
+from city_profiles import CITY, PRIVATE_ROOT, ensure_city_directory
 from deploy_site_ftps import read_remote
 from planning_registers import MAX_FILE_BYTES
 
-PRIVATE = "/htdocs/private"
+PRIVATE = CITY.private
 ACTIVE = f"{PRIVATE}/planning-active.json"
 SNAPSHOTS = f"{PRIVATE}/planning-snapshots"
 NAME = re.compile(r"(?:index\.txt|plots-[0-9]{3}\.json|list-[a-z]+-[0-9]{2}\.jsonl)\.gz")
@@ -74,9 +75,10 @@ def main() -> None:
         ftp.connect(credentials[0], 21)
         ftp.login(*credentials[1:])
         ftp.prot_p()
-        protection = read_remote(ftp, f"{PRIVATE}/.htaccess", 16 * 1024).decode("utf-8")
+        protection = read_remote(ftp, f"{PRIVATE_ROOT}/.htaccess", 16 * 1024).decode("utf-8")
         if not re.search(r"(?im)^\s*(?:deny\s+from\s+all|require\s+all\s+denied)\s*$", protection):
             raise ValueError("Private hosting directory lacks HTTP access protection")
+        ensure_city_directory(ftp)
         names = {name.rstrip("/").rsplit("/", 1)[-1] for name in ftp.nlst(PRIVATE)}
         before = read_remote(ftp, ACTIVE, 1024) if "planning-active.json" in names else None
         previous = None

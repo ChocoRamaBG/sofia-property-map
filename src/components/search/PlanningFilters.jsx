@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { CITY, isDefaultCity } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
 import { displayCount } from '@/lib/registerUi';
 import './FactFilters.css';
@@ -32,6 +33,6 @@ export default function PlanningFilters({ groups, filters, onChange }) {
     <fieldset className="fact-group"><legend>{pick('Скрий рисковите имоти', 'Hide risky plots')}</legend>
       <div className="planning-avoid">{AVOID.filter(([key]) => limits.some((option) => option.key === key && option.plot_count > 0)).map(([key, bg, en]) => <label key={key}><input type="checkbox" checked={filters.planningWithout.includes(key)} onChange={() => toggle('planningWithout', key)} /><span>{pick(bg, en)}</span></label>)}</div>
     </fieldset>
-    <p className="property-filters-note">{pick('Числото показва колко имота имат такъв запис. Заявленията и заповедите са от публичните регистри на Столична община.', 'The number shows how many plots have such a record. Applications and orders come from the public registers of Sofia Municipality.')}</p>
+    <p className="property-filters-note">{pick(`Числото показва колко имота имат такъв запис. Записите са от публичните регистри и обяви на ${isDefaultCity ? 'Столична община' : `Община ${CITY.bg}`}.`, `The number shows how many plots have such a record. The records come from the public registers and notices of ${CITY.en} Municipality.`)}</p>
   </details>;
 }
