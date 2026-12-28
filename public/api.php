@@ -139,6 +139,7 @@ function map_filter_params(): array {
     if ($descriptionTag !== null && !in_array($descriptionTag, ['housing', 'business', 'infrastructure', 'public', 'parking'], true)) {
         throw new InvalidArgumentException('Invalid construction description filter.');
     }
+    $facts = fact_params();
     $scale = optional_filter_string('scale', 10);
     if ($scale !== null && !isset(PROJECT_SCALE_BITS[$scale])) throw new InvalidArgumentException('Invalid project scale filter.');
     // Keep the old shared period for existing links. New periods explicitly
@@ -165,11 +166,11 @@ function map_filter_params(): array {
         if ($values !== []) $cadastreAttributesActive = true;
     }
     $areaActive = $areaMin !== null || $areaMax !== null;
-    $advanced = $district !== null || $descriptionTag !== null || $scale !== null || $legacyDateRange['from'] !== null || $legacyDateRange['to'] !== null || $documentDates !== [] || $address === '1';
+    $advanced = $district !== null || $descriptionTag !== null || $scale !== null || $facts !== [] || $legacyDateRange['from'] !== null || $legacyDateRange['to'] !== null || $documentDates !== [] || $address === '1';
     if (in_array('no_records', $types, true) && (count($types) !== 1 || $advanced)) {
         throw new InvalidArgumentException('Properties without linked records cannot be combined with document filters.');
     }
-    return ['record_types' => $types, 'exclude_types' => $excluded, 'match' => $match, 'district' => $district, 'description_tag' => $descriptionTag, 'scale' => $scale,
+    return ['record_types' => $types, 'exclude_types' => $excluded, 'match' => $match, 'district' => $district, 'description_tag' => $descriptionTag, 'scale' => $scale, 'facts' => $facts, 'fact_masks' => [],
         'date_from' => $legacyDateRange['from'], 'date_to' => $legacyDateRange['to'], 'document_dates' => $documentDates,
         'has_address' => $address === '1', 'advanced' => $advanced,
         'area_min_m2' => $areaMin, 'area_max_m2' => $areaMax, 'area_active' => $areaActive,
@@ -178,6 +179,26 @@ function map_filter_params(): array {
 }
 
 const PROJECT_SCALE_BITS = ['whole' => 32, 'large' => 64];
+
+/** Stated facts such as "work-new,work-extension,floors-3". */
+function fact_params(): array {
+    $facts = array_values(array_unique(array_filter(explode(',', optional_filter_string('facts', 900) ?? ''), 'strlen')));
+    if (count($facts) > 50) throw new InvalidArgumentException('Too many document facts.');
+    foreach ($facts as $fact) if (!preg_match('/^[a-z]{2,20}-[a-z0-9]{1,20}$/D', $fact)) throw new InvalidArgumentException('Invalid document fact filter.');
+    return $facts;
+}
+
+/** One mask for each selected group: any of its options, in every group. */
+function fact_masks(array $facts, array $groups): array {
+    $masks = [];
+    foreach ($groups as $group) foreach ($group['options'] as $option) {
+        if (!in_array($option['key'], $facts, true)) continue;
+        $masks[$group['key']] = ['sources' => $group['sources'], 'mask' => ($masks[$group['key']]['mask'] ?? 0) | $option['bit']];
+        $facts = array_values(array_diff($facts, [$option['key']]));
+    }
+    if ($facts !== []) throw new InvalidArgumentException('Unknown document fact filter.');
+    return array_values($masks);
+}
 
 function record_filter(array $filter): string {
     $types = $filter['record_types'];
@@ -389,7 +410,7 @@ function validate_registry_file_descriptor($file, string $pattern, int $limit): 
 
 function validate_filter_facets($facets, int $records): ?array {
     if ($facets === null) return null;
-    if (!is_array($facets) || !in_array($facets['version'] ?? null, [1, 2], true) || !snapshot_list($facets['districts'] ?? null)
+    if (!is_array($facets) || !in_array($facets['version'] ?? null, [1, 2, 3], true) || !snapshot_list($facets['districts'] ?? null)
         || count($facets['districts']) > 2000 || !snapshot_list($facets['values'] ?? null)
         || count($facets['values']) > REGISTRY_MAX_DOCUMENTS || !snapshot_date_valid($facets['date_min'] ?? null)
         || !snapshot_date_valid($facets['date_max'] ?? null)) throw new RuntimeException('Registry filter index is invalid.');
@@ -406,7 +427,7 @@ function validate_filter_facets($facets, int $records): ?array {
         if (!snapshot_list($value) || count($value) !== 4
             || ($value[0] !== null && (!is_int($value[0]) || !isset($facets['districts'][$value[0]])))
             || !snapshot_date_valid($value[1]) || !in_array($value[2], [0, 1], true)
-            || !is_int($value[3]) || $value[3] < 0 || $value[3] > ($facets['version'] === 2 ? 127 : 31)) throw new RuntimeException('Registry document facet is invalid.');
+            || !is_int($value[3]) || $value[3] < 0 || $value[3] > [1 => 31, 2 => 127, 3 => (1 << 60) - 1][$facets['version']]) throw new RuntimeException('Registry document facet is invalid.');
     }
     $tagBits = ['housing' => 1, 'business' => 2, 'infrastructure' => 4, 'public' => 8, 'parking' => 16];
     if (!snapshot_list($facets['description_tags'] ?? null) || count($facets['description_tags']) !== count($tagBits)) {
@@ -421,11 +442,29 @@ function validate_filter_facets($facets, int $records): ?array {
         $seenTags[$tag['key']] = true;
     }
     $scales = $facets['project_scales'] ?? [];
-    if (!snapshot_list($scales) || count($scales) !== ($facets['version'] === 2 ? count(PROJECT_SCALE_BITS) : 0)) throw new RuntimeException('Registry project scales are invalid.');
+    if (!snapshot_list($scales) || count($scales) !== ($facets['version'] >= 2 ? count(PROJECT_SCALE_BITS) : 0)) throw new RuntimeException('Registry project scales are invalid.');
     foreach ($scales as $scale) {
         if (!is_array($scale) || (PROJECT_SCALE_BITS[$scale['key'] ?? ''] ?? null) !== ($scale['bit'] ?? null)
             || !snapshot_string($scale['label_bg'] ?? null, 200) || !snapshot_string($scale['label_en'] ?? null, 200)
             || !is_int($scale['document_count'] ?? null) || $scale['document_count'] < 0 || $scale['document_count'] > $records) throw new RuntimeException('Registry project scale is invalid.');
+    }
+    $groups = $facets['fact_groups'] ?? []; $registers = $facets['registers'] ?? [];
+    if (!snapshot_list($groups) || !snapshot_list($registers) || ($groups !== []) !== ($facets['version'] === 3) || count($groups) > 20 || count($registers) > 12) throw new RuntimeException('Registry document facts are invalid.');
+    foreach ($groups as $group) {
+        if (!is_array($group) || !snapshot_string($group['key'] ?? null, 40) || !snapshot_string($group['label_bg'] ?? null, 200) || !snapshot_string($group['label_en'] ?? null, 200)
+            || !snapshot_list($group['sources'] ?? null) || !snapshot_list($group['options'] ?? null) || count($group['options']) > 20) throw new RuntimeException('Registry document fact group is invalid.');
+        foreach ($group['options'] as $option) {
+            if (!is_array($option) || !snapshot_string($option['key'] ?? null, 40) || !snapshot_string($option['label_bg'] ?? null, 200) || !snapshot_string($option['label_en'] ?? null, 200)
+                || !is_int($option['bit'] ?? null) || $option['bit'] < 128 || ($option['bit'] & ($option['bit'] - 1)) !== 0
+                || !is_int($option['document_count'] ?? null) || $option['document_count'] < 0 || $option['document_count'] > $records) throw new RuntimeException('Registry document fact is invalid.');
+        }
+    }
+    foreach ($registers as $register) {
+        if (!is_array($register) || !snapshot_string($register['code'] ?? null, 80) || !snapshot_list($register['fields'] ?? null) || count($register['fields']) > 40) throw new RuntimeException('Register statistics are invalid.');
+        foreach (['documents', 'linked', 'dated'] as $key) if (!is_int($register[$key] ?? null) || $register[$key] < 0 || $register[$key] > $records) throw new RuntimeException('Register statistics are invalid.');
+        foreach (['date_min', 'date_max'] as $key) if (!snapshot_date_valid($register[$key] ?? null)) throw new RuntimeException('Register statistics are invalid.');
+        foreach ($register['fields'] as $field) if (!is_array($field) || !snapshot_string($field['label_bg'] ?? null, 200) || !snapshot_string($field['label_en'] ?? null, 200)
+            || !is_int($field['document_count'] ?? null) || $field['document_count'] < 0 || $field['document_count'] > $records) throw new RuntimeException('Register field statistics are invalid.');
     }
     if (isset($facets['coverage'])) {
         if (!is_array($facets['coverage'])) throw new RuntimeException('Registry filter coverage is invalid.');
@@ -444,8 +483,9 @@ function empty_document_date_ranges(): array {
 function filter_options(?array $facets, ?array $documentDateRanges = null): array {
     $dateOptions = ['scoped_dates_available' => $facets !== null,
         'document_date_ranges' => $documentDateRanges ?? empty_document_date_ranges(), 'date_range_coverage' => 'linked_documents'];
-    if ($facets === null) return array_merge(['available' => false, 'districts' => [], 'description_tags' => [], 'project_scales' => [], 'date_min' => null, 'date_max' => null, 'coverage' => []], $dateOptions);
+    if ($facets === null) return array_merge(['available' => false, 'districts' => [], 'description_tags' => [], 'project_scales' => [], 'fact_groups' => [], 'registers' => [], 'date_min' => null, 'date_max' => null, 'coverage' => []], $dateOptions);
     return ['available' => true, 'districts' => $facets['districts'], 'description_tags' => $facets['description_tags'], 'project_scales' => $facets['project_scales'] ?? [],
+        'fact_groups' => $facets['fact_groups'] ?? [], 'registers' => $facets['registers'] ?? [],
         'date_min' => $facets['date_min'] ?? null, 'date_max' => $facets['date_max'] ?? null, 'coverage' => $facets['coverage'] ?? []] + $dateOptions;
 }
 
@@ -460,6 +500,13 @@ function filter_facet_matches(array $value, array $facets, array $filter, string
     }
     // Design visas state no description, so their size is unknown, not small.
     if ($filter['scale'] !== null && $type !== 'projecting_visas' && ($value[3] & PROJECT_SCALE_BITS[$filter['scale']]) === 0) return false;
+    foreach ($filter['fact_masks'] as $fact) {
+        if (in_array($type, $fact['sources'], true)) {
+            if (($value[3] & $fact['mask']) === 0) return false;
+        // A register that never states the fact cannot meet it on its own, but
+        // it does not contradict another document that both are required for.
+        } elseif ($filter['match'] !== 'all' || count($filter['record_types']) < 2) return false;
+    }
     return true;
 }
 
@@ -529,6 +576,10 @@ function load_registry_v2(string $activePath, ?array $filter = null): array {
     $advanced = $filter !== null && $filter['advanced'];
     if ($advanced && $facets === null) throw new FilterUnavailableException('Advanced map filters are unavailable until the registry filter index has been published.');
     if ($advanced && $filter['scale'] !== null && $facets['version'] < 2) throw new FilterUnavailableException('The project size filter is unavailable until the updated registry index has been published.');
+    if ($advanced && $filter['facts'] !== []) {
+        if ($facets['version'] < 3) throw new FilterUnavailableException('The document fact filters are unavailable until the updated registry index has been published.');
+        $filter['fact_masks'] = fact_masks($filter['facts'], $facets['fact_groups']);
+    }
     if ($advanced && $filter['district'] !== null) {
         $districtKeys = array_column($facets['districts'], 'key');
         if (!in_array($filter['district'], $districtKeys, true)) throw new InvalidArgumentException('Unknown district filter.');
@@ -1500,6 +1551,7 @@ function registry_plot_sources(string $id, array $registry): array {
             'snapshot_date' => array_key_exists('snapshot_date', $document) ? $document['snapshot_date'] : document_snapshot_date($document['snapshot_file'] ?? null, $fallback),
             'issued_at' => $document['issued_at'] ?? null,
             'companies' => array_merge(development_investors($fields), development_supervisors($fields)),
+            'facts' => document_facts($document['source_code'], $document['raw_fields']),
             'raw_fields' => $document['raw_fields'],
         ];
     }

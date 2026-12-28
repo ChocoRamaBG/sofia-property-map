@@ -50,7 +50,7 @@ class DevelopmentCatalogueTests(unittest.TestCase):
         self.private = self.root / 'private'; self.private.mkdir()
         self.manifest = fixture_snapshot(self.private)
         self.folder = self.private / 'boundary-snapshots' / self.manifest['snapshot_id']
-        for name in ['api.php', 'development-data.php', 'project-scale.php', 'city.php', 'boundary-data.php', 'parcel-catalogue.php']:
+        for name in ['api.php', 'development-data.php', 'project-scale.php', 'document-facts.php', 'city.php', 'boundary-data.php', 'parcel-catalogue.php']:
             shutil.copyfile(ROOT / 'public' / name, self.root / name)
         (self.root / 'fixture.php').write_text(PDO_FIXTURE + DEVELOPMENT_PDO, encoding='utf-8')
         self.registry = registry_fixture()

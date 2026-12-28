@@ -4,6 +4,8 @@ import { useI18n } from '@/lib/i18n';
 import { REGISTER_COLORS, displayCount, displayDate } from '@/lib/registerUi';
 import { activeFilterCount, invalidFilterArea } from '@/lib/propertyFilters';
 import { CITY } from '@/lib/city';
+import { factOption, scaleForFacts } from '@/lib/documentFacts';
+import FactFilters from './FactFilters';
 import './RegisterFilters.css';
 
 // Every city shows the same rows in the same order. A register that a city does
@@ -140,7 +142,8 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
     // widens it. A design visa states no description, so it has no size.
     const scale = !scaleAvailable || !required.some(measurable) ? '' : filters.recordTypes.some(measurable) ? filters.scale : 'large';
     const sameDocuments = AVAILABLE.every((type) => next[type] === stateOf(type));
-    update({ scale,
+    const facts = filters.facts.filter((key) => !required.length || factOption(key).group.sources.some((source) => required.includes(source)));
+    update({ scale, facts,
       recordTypes: required, excludeTypes: AVAILABLE.filter((type) => next[type] === 'without'), match: sameDocuments ? filters.match : 'all',
       documentDates: Object.fromEntries(Object.keys(filters.documentDates).map((type) => [type, required.includes(type) ? dates[type] ?? filters.documentDates[type] : NO_DATES])),
       dateFrom: '', dateTo: '',
@@ -152,13 +155,15 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
     && (documents.recordTypes.length === 1 || filters.match === 'any'))?.[0];
   const setStage = (key) => {
     const documents = STAGES.find(([name]) => name === key)[3];
-    update({ match: 'all', ...documents, dateFrom: '', dateTo: '',
+    update({ match: 'all', ...documents, facts: filters.facts.filter((key) => factOption(key).group.sources.some((source) => documents.recordTypes.includes(source))), dateFrom: '', dateTo: '',
       scale: !scaleAvailable || !documents.recordTypes.some(measurable) ? '' : stage && sizeMatters ? filters.scale : 'large',
       documentDates: Object.fromEntries(Object.keys(filters.documentDates).map((type) => [type, stage && documents.recordTypes.includes(type) ? filters.documentDates[type] : NO_DATES])) });
   };
   const toggleUpcoming = () => stage ? setDocuments(Object.fromEntries(AVAILABLE.map((type) => [type, 'any']))) : setStage('permit');
   const visasAvailable = AVAILABLE.includes('projecting_visas');
 
+  const factGroups = (options?.fact_groups || []).filter((group) => !filters.recordTypes.length || group.sources.some((source) => filters.recordTypes.includes(source)));
+  const setFacts = (facts) => update({ facts, scale: scaleForFacts(facts, filters.scale) });
   const descriptions = (options?.description_tags || []).map((item) => ({ key: item.key, label: KINDS[item.key]?.[lang === 'bg' ? 0 : 1] || item.key }));
   // Conditions that arrive with an older link or from the document list have no
   // control of their own here, so they stay visible and removable.
@@ -206,7 +211,7 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
         </div>;
       })}
       {withoutAct && <p className="property-filters-note">{pick('Без Акт 16 не означава сигурно, че не е построено, особено при стари разрешения. Най-големите сгради се въвеждат с разрешение от ДНСК, което не е в общинския регистър. За по-сигурни резултати изберете последните 3 години.', 'No Act 16 does not prove that nothing is built, especially for old permits. The largest buildings are approved by the state inspectorate (DNSK), outside the municipal register. For more certain results choose the last 3 years.')}</p>}
-      {stateOf('building_permits') === 'with' && onOpenPermitList && <button type="button" className="permit-list-link" onClick={() => onOpenPermitList({ from: filters.documentDates.building_permits.from, scale: filters.scale })}>{pick('Виж разрешенията като списък', 'See the permits as a list')}<ArrowRight size={14} aria-hidden="true" /></button>}
+      {stateOf('building_permits') === 'with' && onOpenPermitList && <button type="button" className="permit-list-link" onClick={() => onOpenPermitList({ from: filters.documentDates.building_permits.from, scale: filters.scale, facts: filters.facts.filter((key) => factOption(key).group.sources.includes('building_permits')) })}>{pick('Виж разрешенията като списък', 'See the permits as a list')}<ArrowRight size={14} aria-hidden="true" /></button>}
     </div>
 
     {sizeMatters && <div className="property-filters-group">
@@ -215,10 +220,11 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
       <p className="property-filters-note">{pick(...SCALES.find(([value]) => value === filters.scale).slice(3))}</p>
     </div>}
 
-    <div className="property-filters-group">
+    {factGroups.length > 0 && !noRecords && <FactFilters groups={factGroups} registers={options.registers} selected={filters.facts} types={filters.recordTypes} onChange={setFacts} />}
+    {(!options?.fact_groups?.length || filters.descriptionTag) && <div className="property-filters-group">
       <h3><label htmlFor={id + '-kind'}>{pick('Вид строеж', 'Kind of project')}</label></h3>
       <select id={id + '-kind'} value={filters.descriptionTag} disabled={!documentsAvailable || (noRecords && !filters.descriptionTag)} onChange={(event) => update({ descriptionTag: event.target.value })}><option value="">{pick('Всички', 'Any')}</option>{descriptions.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select>
-    </div>
+    </div>}
 
     <div className="property-filters-group" role="group" aria-labelledby={id + '-area'}>
       <h3 id={id + '-area'}>{pick('Площ на терена, м²', 'Land area, m²')}</h3>

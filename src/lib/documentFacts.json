@@ -1,0 +1,313 @@
+{
+ "groups": [
+  {
+   "key": "work",
+   "bg": "Какво се прави",
+   "en": "Type of work",
+   "sources": [
+    "building_permits",
+    "exploitation_certificates",
+    "exploitation_certificates_legacy"
+   ],
+   "options": [
+    {
+     "key": "work-network",
+     "bg": "Мрежи, пътища и инсталации",
+     "en": "Networks, roads and installations"
+    },
+    {
+     "key": "work-extension",
+     "bg": "Надстройка или пристройка",
+     "en": "Added floor or extension"
+    },
+    {
+     "key": "work-conversion",
+     "bg": "Преустройство, ново предназначение",
+     "en": "Conversion or change of use"
+    },
+    {
+     "key": "work-renewal",
+     "bg": "Ремонт и обновяване",
+     "en": "Repair and renewal"
+    },
+    {
+     "key": "work-new",
+     "bg": "Нова сграда",
+     "en": "New building"
+    },
+    {
+     "key": "work-other",
+     "bg": "Огради, гаражи и друго",
+     "en": "Fences, garages and other"
+    }
+   ]
+  },
+  {
+   "key": "building",
+   "bg": "Вид сграда",
+   "en": "Kind of building",
+   "sources": [
+    "building_permits",
+    "exploitation_certificates",
+    "exploitation_certificates_legacy"
+   ],
+   "options": [
+    {
+     "key": "building-block",
+     "bg": "Жилищен блок",
+     "en": "Apartment building"
+    },
+    {
+     "key": "building-house",
+     "bg": "Къща или вила",
+     "en": "House or villa"
+    },
+    {
+     "key": "building-office",
+     "bg": "Офиси и администрация",
+     "en": "Offices"
+    },
+    {
+     "key": "building-shop",
+     "bg": "Магазини и заведения",
+     "en": "Shops and restaurants"
+    },
+    {
+     "key": "building-hotel",
+     "bg": "Хотел",
+     "en": "Hotel"
+    },
+    {
+     "key": "building-industry",
+     "bg": "Склад и производство",
+     "en": "Warehouse or industry"
+    },
+    {
+     "key": "building-public",
+     "bg": "Училище, болница, спорт и др.",
+     "en": "School, hospital, sport etc."
+    },
+    {
+     "key": "building-parking",
+     "bg": "С гаражи или паркинг",
+     "en": "With garages or parking"
+    }
+   ]
+  },
+  {
+   "key": "gross",
+   "bg": "Разгъната площ (РЗП)",
+   "en": "Gross floor area",
+   "sources": [
+    "building_permits",
+    "exploitation_certificates",
+    "exploitation_certificates_legacy"
+   ],
+   "options": [
+    {
+     "key": "gross-1",
+     "bg": "До 500 м²",
+     "en": "Up to 500 m²"
+    },
+    {
+     "key": "gross-2",
+     "bg": "500 – 2 000 м²",
+     "en": "500 – 2,000 m²"
+    },
+    {
+     "key": "gross-3",
+     "bg": "2 000 – 10 000 м²",
+     "en": "2,000 – 10,000 m²"
+    },
+    {
+     "key": "gross-4",
+     "bg": "Над 10 000 м²",
+     "en": "Over 10,000 m²"
+    }
+   ]
+  },
+  {
+   "key": "floors",
+   "bg": "Етажи",
+   "en": "Floors",
+   "sources": [
+    "building_permits",
+    "exploitation_certificates",
+    "exploitation_certificates_legacy"
+   ],
+   "options": [
+    {
+     "key": "floors-1",
+     "bg": "1 – 3",
+     "en": "1 – 3"
+    },
+    {
+     "key": "floors-2",
+     "bg": "4 – 6",
+     "en": "4 – 6"
+    },
+    {
+     "key": "floors-3",
+     "bg": "7 и повече",
+     "en": "7 or more"
+    }
+   ]
+  },
+  {
+   "key": "category",
+   "bg": "Категория на строежа",
+   "en": "Construction category",
+   "sources": [
+    "building_permits",
+    "exploitation_certificates",
+    "exploitation_certificates_legacy"
+   ],
+   "options": [
+    {
+     "key": "category-1",
+     "bg": "I категория",
+     "en": "Category I"
+    },
+    {
+     "key": "category-2",
+     "bg": "II категория",
+     "en": "Category II"
+    },
+    {
+     "key": "category-3",
+     "bg": "III категория",
+     "en": "Category III"
+    },
+    {
+     "key": "category-4",
+     "bg": "IV категория",
+     "en": "Category IV"
+    },
+    {
+     "key": "category-5",
+     "bg": "V категория",
+     "en": "Category V"
+    },
+    {
+     "key": "category-6",
+     "bg": "VI категория",
+     "en": "Category VI"
+    }
+   ]
+  },
+  {
+   "key": "client",
+   "bg": "Възложител",
+   "en": "Client",
+   "sources": [
+    "building_permits"
+   ],
+   "options": [
+    {
+     "key": "client-public",
+     "bg": "Държава или община",
+     "en": "State or municipality"
+    },
+    {
+     "key": "client-company",
+     "bg": "Фирма",
+     "en": "Company"
+    },
+    {
+     "key": "client-private",
+     "bg": "Частно лице или друг",
+     "en": "Private person or other"
+    }
+   ]
+  },
+  {
+   "key": "force",
+   "bg": "Влизане в сила",
+   "en": "Entry into force",
+   "sources": [
+    "building_permits"
+   ],
+   "options": [
+    {
+     "key": "force-yes",
+     "bg": "Влязло в сила",
+     "en": "In force"
+    }
+   ]
+  },
+  {
+   "key": "basis",
+   "bg": "Основание на визата",
+   "en": "Basis of the visa",
+   "sources": [
+    "projecting_visas"
+   ],
+   "options": [
+    {
+     "key": "basis-plan",
+     "bg": "Основно строителство",
+     "en": "Main construction"
+    },
+    {
+     "key": "basis-change",
+     "bg": "С промяна на плана",
+     "en": "With a plan amendment"
+    },
+    {
+     "key": "basis-auxiliary",
+     "bg": "Гаражи и допълващи постройки",
+     "en": "Garages and outbuildings"
+    },
+    {
+     "key": "basis-temporary",
+     "bg": "Временни обекти",
+     "en": "Temporary structures"
+    }
+   ]
+  }
+ ],
+ "numbers": [
+  {
+   "key": "gross_m2",
+   "bg": "РЗП",
+   "en": "Gross floor area",
+   "unit": "м²"
+  },
+  {
+   "key": "footprint_m2",
+   "bg": "Застроена площ",
+   "en": "Footprint",
+   "unit": "м²"
+  },
+  {
+   "key": "floors",
+   "bg": "Етажи",
+   "en": "Floors",
+   "unit": ""
+  },
+  {
+   "key": "height_m",
+   "bg": "Кота корниз",
+   "en": "Cornice height",
+   "unit": "м"
+  },
+  {
+   "key": "homes",
+   "bg": "Жилища",
+   "en": "Homes",
+   "unit": ""
+  },
+  {
+   "key": "parking",
+   "bg": "Паркоместа",
+   "en": "Parking spaces",
+   "unit": ""
+  },
+  {
+   "key": "power_kw",
+   "bg": "Мощност",
+   "en": "Power",
+   "unit": "kW"
+  }
+ ]
+}

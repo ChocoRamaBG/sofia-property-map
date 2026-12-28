@@ -1,0 +1,20 @@
+.registers-intro { margin-bottom: 16px; font-size: 14px; color: #46615a; }
+.registers-message { display: flex; align-items: center; gap: 9px; padding: 16px 0; font-size: 13px; color: #46615a; }
+.registers-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 16px; }
+.registers-grid > article { display: flex; flex-direction: column; min-width: 0; padding: 20px; border: 1px solid #dbe6e0; border-top: 4px solid var(--register-color); border-radius: 12px; background: #fff; }
+.registers-grid h2 { font-size: 18px; font-weight: 650; color: #173b42; }
+.registers-grid article > p { margin-top: 4px; font-size: 13px; line-height: 1.55; color: #5d6f67; }
+.registers-numbers { display: grid; grid-template-columns: auto auto 1fr; gap: 6px 22px; margin: 16px 0; }
+.registers-numbers dt { font-size: 12px; color: #5d6f67; }
+.registers-numbers dd { margin: 0; font-size: 15px; font-weight: 650; color: #173b42; }
+.registers-grid h3 { margin-bottom: 8px; font-size: 13px; font-weight: 650; color: #173b42; }
+.registers-grid ul { display: grid; gap: 7px; margin: 0 0 16px; padding: 0; list-style: none; }
+.registers-grid li { display: grid; grid-template-columns: minmax(0, 1fr) 74px 40px; align-items: center; gap: 10px; font-size: 13px; line-height: 1.4; color: #36574c; }
+.registers-grid li > i { height: 6px; border-radius: 3px; background: #e6eeea; overflow: hidden; }
+.registers-grid li b { display: block; height: 100%; border-radius: 3px; background: var(--register-color); }
+.registers-grid li em { font-style: normal; font-variant-numeric: tabular-nums; text-align: right; }
+.registers-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: auto; }
+.registers-actions > button { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 15px; border-radius: 9px; background: #1c6b54; color: #fff; font-size: 13px; font-weight: 600; }
+.registers-actions > button:hover { background: #155643; }
+.registers-actions > a { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; font-size: 13px; font-weight: 600; color: #28745d; }
+.registers-actions > :focus-visible { outline: 2px solid #287d68; outline-offset: 2px; }
