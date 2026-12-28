@@ -84,6 +84,18 @@ class DevelopmentCatalogueTests(unittest.TestCase):
         self.assertEqual(result['bounds'], dict(south=42.6, north=42.6, west=23.2015, east=23.203))
         self.assertTrue(result['parcel_catalogue']['available'])
 
+    def test_act_16_must_be_about_the_permitted_building(self):
+        runner = """
+        $source=file_get_contents($argv[1].'/api.php'); $source=substr($source,0,strpos($source,"\ntry {"));
+        $source=str_replace('__DIR__',var_export($argv[1],true),$source); eval(substr($source,5));
+        $new=[null,'2024-05-01',0,96]; $cable=[null,'2024-05-01',0,0];
+        $cases=[[$new,[]],[$new,[[null,'2025-01-01',0,0]]],[$new,[[null,'2015-01-01',0,96]]],[$new,[[null,'2025-01-01',0,32]]],[$new,[[null,null,0,96]]],[$cable,[[null,'2025-01-01',0,0]]]];
+        foreach ($cases as [$permit,$certificates]) $out[]=permit_is_finished($permit,$certificates);
+        echo json_encode($out);"""
+        output = subprocess.run([PHP, '-r', runner, str(self.root)], capture_output=True, text=True, check=True).stdout
+        # Nothing issued, a cable, an older building; then a finished one, an undated one, a finished cable.
+        self.assertEqual(json.loads(output), [False, False, False, True, True, True])
+
     def test_design_visas_have_no_size_and_are_not_hidden_by_it(self):
         registry = copy.deepcopy(self.registry)
         registry['documents'][0].update(source_code='projecting_visas', raw_fields={'Район': 'Test district'})

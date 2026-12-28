@@ -43,10 +43,17 @@ BIG = r"(?:многофам|комплекс|(?<!семеен )хотел|зав
 # An extension of one home or a small attachment, not of the building.
 ATTACHED = r"(?:тераса|балкон|апартамент(?!е?н)|самостоят|навес|асансьор|рампа|козирк|остъкл|платформ|магазин|заведение|кафе|гараж|стълбищ|тоалетн|склад|перг)"
 # A permit that amends or renews an earlier one names the project afterwards.
-AMENDS = (r"^(?:за )?(?:преработка|допълва|презаверка|презаверяване|допълване|допълнение|изменение|промяна по време|промени по време|преиздаване)(?![а-я])"
+AMENDS = (r"^(?:за )?(?:преработка|допълва|допълвам|презаверка|презаверяване|допълване|допълнение|изменение|промяна по време|промени по време|преиздаване)(?![а-я])"
           r".{0,110}?(?=(?:многофам|едн[оа]фам|двуфам|жилищн|смесен|сград|хотел|комплекс|производств|складов|търговск|административн|офис сград))")
 CONVERSION = (r"^(?:вътрешно |частично |основно |цялостно )?(?:преустр|промяна|смяна|приспособ)[^:]{0,55}?(?<![а-я])на (?:същ[а-я]*\.? |цялата |цяла |част от )?"
               r"(?:[а-я-]+(?:на|ен|ска|ски|ни|ови) ){0,2}(?:сграда|сгради|хотел|хале|цех|къща|училище|болница|база|комплекс|фабрика)(?![а-я])")
+
+# A shop or office named first can still be one unit inside a standing building:
+# "Магазин - пр-во на гараж", "Салон в бл. 51", a five-part unit identifier.
+REBUILT = (r"(?:вътр[а-я.]* ?|временно )*(?:пр-во|пр - во|преустр[а-я]*|преутс[а-я]*) на (?:част|същ|гараж|магазин|общ[оаи]|офис|кафе|помещ|со |сос |самост|обект|аптек|жилищ|бар |парт|санит|студ|салон|избен|банк|апарт|лаборатор|зала|стая|склад|бивш|сграда)")
+INTERIOR = r"(?:" + REBUILT + r"|(?<![а-я])в (?:бл\.?|блок) ?№? ?[0-9]+)"
+UNIT = r"(?<![0-9.])[0-9]{5}(?:\.[0-9]{1,6}){4}(?![0-9])"
+STANDALONE = r"(?:[а-я.-]+ ){0,3}(?:сград|жил\.|хотел|комплекс|блок|къщ|вил|корпус|база)"
 
 # Subjects that contain a building word but only serve another building.
 AUXILIARY = r"(?:сград[аи] на допълващо|допълващо|.{0,40}преустройство на (?:помещени|част))"
@@ -54,7 +61,7 @@ RELATION = r"(?<![а-я])(?:към|до|от|в|във|върху|при|за|н
 LOOKALIKES = str.maketrans("aeopcxy", "аеорсху")
 
 COMPILED = {name: re.compile(value) for name, value in dict(LEAD=LEAD, BUILDING=BUILDING, MINOR=MINOR, EXTENSION=EXTENSION, RENEWAL=RENEWAL, PART=PART, SMALL=SMALL, BIG=BIG,
-                                                                   ATTACHED=ATTACHED, AMENDS=AMENDS, CONVERSION=CONVERSION, AUXILIARY=AUXILIARY,
+                                                                   ATTACHED=ATTACHED, AMENDS=AMENDS, CONVERSION=CONVERSION, AUXILIARY=AUXILIARY, INTERIOR=INTERIOR, UNIT=UNIT, STANDALONE=STANDALONE,
                                                                    MINOR_BEFORE_EXTENSION=MINOR.replace("преустр|", "").replace("вътрешн|", ""), RELATION=RELATION).items()}
 
 
@@ -70,6 +77,9 @@ def project_scale(description: str) -> int:
     subject = COMPILED["LEAD"].sub("", COMPILED["AMENDS"].sub("", COMPILED["LEAD"].sub("", text))).strip()
     if not subject or COMPILED["AUXILIARY"].match(subject):
         return 0
+    standalone = COMPILED["STANDALONE"].match(subject)
+    if COMPILED["UNIT"].search(subject[:220]) and not standalone and not COMPILED["RENEWAL"].match(subject):
+        return 0
     extension = COMPILED["EXTENSION"].search(subject[:160])
     renewal = COMPILED["RENEWAL"].match(subject)
     conversion = COMPILED["CONVERSION"].match(subject)
@@ -84,7 +94,7 @@ def project_scale(description: str) -> int:
         rest = subject[renewal.end():renewal.end() + 170]
         building, part = COMPILED["BUILDING"].search(rest), COMPILED["PART"].search(rest)
         whole = bool(building) and (part is None or building.start() < part.start())
-    elif not COMPILED["MINOR"].match(subject):
+    elif not COMPILED["MINOR"].match(subject) and (standalone or not COMPILED["INTERIOR"].search(subject[:220])):
         # The building has to be the subject itself, not what something is "към".
         head = COMPILED["RELATION"].split(subject, maxsplit=1)[0]
         whole = COMPILED["BUILDING"].search(head[:120]) is not None

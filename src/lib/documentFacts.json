@@ -16,6 +16,11 @@
      "en": "New building"
     },
     {
+     "key": "work-amendment",
+     "bg": "Промяна в старо разрешение",
+     "en": "Change to an earlier permit"
+    },
+    {
      "key": "work-network",
      "bg": "Мрежи, пътища и инсталации",
      "en": "Networks, roads and installations"

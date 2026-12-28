@@ -510,6 +510,24 @@ function filter_facet_matches(array $value, array $facets, array $filter, string
     return true;
 }
 
+/** The newest permit for a building decides; other works only when there is none. */
+function permit_rank(array $value): string {
+    return (($value[3] & 32) !== 0 ? '1' : '0') . ($value[1] ?? '0000-00-00');
+}
+
+/**
+ * Act 16 finishes the permit only when it could be about the same project: not
+ * issued earlier, and for a building when the permit is for a building. A cable
+ * or an older house on the plot does not make a new project finished.
+ */
+function permit_is_finished(array $permit, array $certificates): bool {
+    foreach ($certificates as $certificate) {
+        if (($permit[3] & 32) !== 0 && ($certificate[3] & 32) === 0) continue;
+        if ($permit[1] === null || $certificate[1] === null || $certificate[1] >= $permit[1]) return true;
+    }
+    return false;
+}
+
 function qualifying_types_match(array $types, array $filter): bool {
     if ($filter['record_types'] === []) return $types !== [];
     foreach ($filter['record_types'] as $type) {
@@ -602,6 +620,9 @@ function load_registry_v2(string $activePath, ?array $filter = null): array {
     // Internal references are packed [shard name, newline-delimited exact IDs,
     // facet position]. Repeated links must retain the same observation facet.
     $docRefs = [];
+    // "Has a permit, lacks Act 16" compares the two documents of each plot.
+    $sequence = $facets !== null && $filter !== null && in_array('exploitation_certificates', $filter['exclude_types'], true) && in_array('building_permits', $filter['record_types'], true);
+    $finishedIds = [];
     $indexedCounts = array_fill_keys(array_keys($sources), 0);
     $certificateDocuments = [];
     $documentDateRanges = empty_document_date_ranges();
@@ -617,6 +638,7 @@ function load_registry_v2(string $activePath, ?array $filter = null): array {
         $flags[$id] = empty_document_flags();
         $qualifyingTypes = [];
         $qualifyingDateTypes = [];
+        $permit = null; $certificates = [];
         foreach ($parcel['documents'] as $ref) {
             $facetPosition = null;
             if ($referenceFormat === 'tuple-v1' || $referenceFormat === 'tuple-v2-facets') {
@@ -673,6 +695,10 @@ function load_registry_v2(string $activePath, ?array $filter = null): array {
             } elseif ($code === 'projecting_visas') {
                 $flags[$id]['has_projecting_visa'] = true;
             }
+            if ($sequence && $documentType === 'exploitation_certificates') $certificates[] = $facets['values'][$facetPosition];
+            if ($sequence && $documentType === 'building_permits' && filter_facet_matches($facets['values'][$facetPosition], $facets, $filter, $documentType)
+                && (!isset($filter['document_dates'][$documentType]) || scoped_document_date_matches($facets['values'][$facetPosition][1], $filter['document_dates'][$documentType]))
+                && ($permit === null || permit_rank($facets['values'][$facetPosition]) > permit_rank($permit))) $permit = $facets['values'][$facetPosition];
             if ($advanced && filter_facet_matches($facets['values'][$facetPosition], $facets, $filter, $documentType)) {
                 $qualifyingTypes[$documentType] = true;
                 if (isset($filter['document_dates'][$documentType])
@@ -681,6 +707,7 @@ function load_registry_v2(string $activePath, ?array $filter = null): array {
                 }
             }
         }
+        if ($sequence && ($permit === null ? $certificates !== [] : permit_is_finished($permit, $certificates))) $finishedIds[$id] = true;
         if ($advanced && qualifying_types_match($qualifyingTypes, $filter)
             && qualifying_document_dates_match($qualifyingDateTypes, $filter)) $qualifiedIds[$id] = true;
     }
@@ -698,6 +725,7 @@ function load_registry_v2(string $activePath, ?array $filter = null): array {
         'by_id' => $byId, 'flags' => $flags, 'source_ids' => $sourceIds, 'document_counts' => $documentCounts,
         'certificate_ids' => $certificateIds, 'linked_certificates' => count($certificateDocuments),
         'filter_options' => $filterOptions, 'qualified_ids' => $advanced ? $qualifiedIds : null,
+        'finished_ids' => $sequence ? $finishedIds : null,
     ];
 }
 

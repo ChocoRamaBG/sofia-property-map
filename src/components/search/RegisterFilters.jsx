@@ -163,7 +163,15 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
   const visasAvailable = AVAILABLE.includes('projecting_visas');
 
   const factGroups = (options?.fact_groups || []).filter((group) => !filters.recordTypes.length || group.sources.some((source) => filters.recordTypes.includes(source)));
-  const setFacts = (facts) => update({ facts, scale: scaleForFacts(facts, filters.scale) });
+  /** "New building" asks about something still to be built. Without a chosen
+   * document it would also find finished buildings through their Act 16, so the
+   * first choice switches on a stage; it stays visible and can be changed. */
+  const setFacts = (facts) => {
+    const unasked = facts.length > filters.facts.length && !filters.recordTypes.length && !filters.excludeTypes.length;
+    if (!unasked) { update({ facts, scale: scaleForFacts(facts, filters.scale) }); return; }
+    const documents = STAGES.find(([key]) => key === (factOption(facts.at(-1)).group.sources.includes('building_permits') ? 'permit' : 'visa'))[3];
+    update({ ...documents, facts, scale: documents.recordTypes.some(measurable) ? scaleForFacts(facts, scaleAvailable ? 'large' : '') : '' });
+  };
   const descriptions = (options?.description_tags || []).map((item) => ({ key: item.key, label: KINDS[item.key]?.[lang === 'bg' ? 0 : 1] || item.key }));
   // Conditions that arrive with an older link or from the document list have no
   // control of their own here, so they stay visible and removable.
@@ -210,7 +218,7 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
           {state === 'with' && <DocumentPeriod id={`${id}-${type}-period`} label={label} range={filters.documentDates[type]} latest={latestDate(options, type)} onChange={(range) => setDocuments({}, { [type]: range })} />}
         </div>;
       })}
-      {withoutAct && <p className="property-filters-note">{pick('Без Акт 16 не означава сигурно, че не е построено, особено при стари разрешения. Най-големите сгради се въвеждат с разрешение от ДНСК, което не е в общинския регистър. За по-сигурни резултати изберете последните 3 години.', 'No Act 16 does not prove that nothing is built, especially for old permits. The largest buildings are approved by the state inspectorate (DNSK), outside the municipal register. For more certain results choose the last 3 years.')}</p>}
+      {withoutAct && <p className="property-filters-note">{pick('Акт 16 за кабел, ограда или по-стара сграда не скрива имота. Без Акт 16 не означава сигурно, че не е построено, особено при стари разрешения. Най-големите сгради се въвеждат с разрешение от ДНСК, което не е в общинския регистър. За по-сигурни резултати изберете последните 3 години.', 'An Act 16 for a cable, a fence or an older building does not hide the plot. No Act 16 does not prove that nothing is built, especially for old permits. The largest buildings are approved by the state inspectorate (DNSK), outside the municipal register. For more certain results choose the last 3 years.')}</p>}
       {stateOf('building_permits') === 'with' && onOpenPermitList && <button type="button" className="permit-list-link" onClick={() => onOpenPermitList({ from: filters.documentDates.building_permits.from, scale: filters.scale, facts: filters.facts.filter((key) => factOption(key).group.sources.includes('building_permits')) })}>{pick('Виж разрешенията като списък', 'See the permits as a list')}<ArrowRight size={14} aria-hidden="true" /></button>}
     </div>
 

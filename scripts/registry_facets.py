@@ -11,7 +11,7 @@ import re
 from collections import Counter
 from datetime import date
 
-from document_facts import BITS, FACT_MASK, GROUPS, fact_bits, shown
+from document_facts import BITS, FACT_MASK, GROUPS, document_bits, shown
 from project_scale import LARGE, WHOLE, project_scale
 
 REFERENCE_FORMAT = "tuple-v2-facets"
@@ -104,11 +104,11 @@ def observation_facets(document: dict, version: int = FACETS_VERSION) -> tuple[s
             objects.append(text)
     object_text = "\n".join(objects).casefold()
     tag_mask = sum(tag["bit"] for tag in DESCRIPTION_TAGS if re.search(tag["pattern"], object_text))
-    if version >= 2:
+    if version == 2:
         for text in objects:
             tag_mask |= project_scale(text)
     if version >= 3:
-        tag_mask |= fact_bits(document["source_code"], document["raw_fields"])
+        tag_mask |= document_bits(document["source_code"], document["raw_fields"])
     # Never use capture/import dates or effective dates as a document issue date.
     return normalized_key(district) if district else None, district, document.get("issued_at"), int(address), tag_mask, bool(objects)
 
@@ -207,11 +207,15 @@ def valid_count(value) -> bool:
     return type(value) is int and 0 <= value <= MAX_FACET_VALUES
 
 
-def validate_filter_facets(facets) -> None:
-    """Reject malformed or unbounded filter metadata before processing refs."""
+def validate_filter_facets(facets, current: bool = True) -> None:
+    """Reject malformed or unbounded filter metadata before processing refs.
+
+    An index that is already published keeps the rules it was built with, so its
+    option list may differ from today's (current=False).
+    """
     if not isinstance(facets, dict) or type(facets.get("version")) is not int or not 1 <= facets["version"] <= FACETS_VERSION:
         raise ValueError("Unsupported compact registry filter contract")
-    mask = DESCRIPTION_MASK | (SCALE_MASK if facets["version"] >= 2 else 0) | (FACT_MASK if facets["version"] >= 3 else 0)
+    mask = DESCRIPTION_MASK | (SCALE_MASK if facets["version"] >= 2 else 0) | ((FACT_MASK if current else (1 << 60) - 1) if facets["version"] >= 3 else 0)
     districts = facets.get("districts")
     values = facets.get("values")
     if not isinstance(districts, list) or len(districts) > MAX_DISTRICTS or not isinstance(values, list) or len(values) > MAX_FACET_VALUES:
@@ -253,7 +257,7 @@ def validate_filter_facets(facets) -> None:
             raise ValueError("Document facts require the third filter version")
         return
     groups = facets.get("fact_groups")
-    if not isinstance(groups, list) or [{**group, "options": [{key: value for key, value in option.items() if key != "document_count"} for option in group["options"]]} for group in groups] != FACT_GROUPS \
+    if not isinstance(groups, list) or (current and [{**group, "options": [{key: value for key, value in option.items() if key != "document_count"} for option in group["options"]]} for group in groups] != FACT_GROUPS) \
             or not all(valid_count(option.get("document_count")) for group in groups for option in group["options"]):
         raise ValueError("Compact document fact metadata is invalid")
     registers = facets.get("registers")
