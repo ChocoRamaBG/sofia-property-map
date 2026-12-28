@@ -161,17 +161,21 @@ class Site:
         if not found:
             raise ValueError(f"{path}: the register grid was not found")
         address = found[1].replace("\\u0026", "&")
-        rows, total, number = {}, None, 1
+        rows, received, total, number = {}, 0, None, 1
+        sort = ("Hash" if re.search("Permits|ChangeOf|Certificate", path) else "Id") + "-asc"  # Pages must not overlap.
         while total is None or (number - 1) * size < total:
-            answer = json.loads(self.get(address, {"sort": "", "page": number, "pageSize": size, "group": "", "filter": ""}))
+            answer = json.loads(self.get(address, {"sort": sort, "page": number, "pageSize": size, "group": "", "filter": ""}))
             total = answer["Total"] if total is None else max(total, answer["Total"])
+            received += len(answer["Data"])
+            # Some registers repeat one record for every building it covers.
             for row in answer["Data"]:
-                rows.setdefault(row.get("Hash") or row["Id"], row)
+                known = rows.setdefault(row.get("Hash") or row["Id"], row)
+                if known is not row and row.get("Scope") and row["Scope"] not in known["Scope"]:
+                    known["Scope"] += "\n" + row["Scope"]
             number += 1
-        print(f"{path}: {len(rows)} of {total} rows", flush=True)
-        # Rows can move between pages while a day's documents are being added.
-        if not total or len(rows) < total * 0.98:
-            raise ValueError(f"{path}: incomplete register, {len(rows)} of {total}")
+        print(f"{path}: {received} of {total} rows, {len(rows)} records", flush=True)
+        if not total or received < total:
+            raise ValueError(f"{path}: incomplete register, {received} of {total}")
         return list(rows.values())
 
     def orders(self) -> list[list[dict]]:
@@ -414,6 +418,15 @@ def build(records: dict[str, list[dict]], links: dict[str, list[tuple[str, str, 
     return files
 
 
+LABELS_FILE = Path(__file__).resolve().parents[1] / "src/lib/planningOptions.json"
+
+
+def labels() -> str:
+    """The same names for the interface; test_planning_registers.py compares them."""
+    return json.dumps([{"key": group, "bg": GROUP_LABELS[group][0], "en": GROUP_LABELS[group][1], "options": [{"key": key, "bg": bg, "en": en} for key, bg, en in options]}
+                       for group, options in OPTIONS.items()], ensure_ascii=False, indent=1) + "\n"
+
+
 def capture(site: Site) -> tuple[dict, dict]:
     period = {"FromDate": "01.01.1900", "ToDate": datetime.now(SOFIA).strftime("%d.%m.%Y")}
     records = {
@@ -434,8 +447,14 @@ def capture(site: Site) -> tuple[dict, dict]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--labels", action="store_true", help="only write the interface names")
     args = parser.parse_args()
+    if args.labels:
+        LABELS_FILE.write_text(labels(), encoding="utf-8")
+        return
+    if args.output is None:
+        parser.error("--output is required")
     records, links = capture(Site())
     files = build(records, links, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
     args.output.mkdir(parents=True)

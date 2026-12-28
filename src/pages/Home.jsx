@@ -562,7 +562,7 @@ export default function Home() {
       <MyPlotsPanel items={mine.items} loading={mine.loading} error={mine.error} onRetry={mine.retry} only={hidingRest} onOnlyChange={changeOnlyMine} picking={pickingPlots} onPickingChange={changePicking} selectedKey={selected?.cadastral_id || null}
         onOpen={openMine} onShowAll={() => { showAllMine(); if (isMobile) setSearchOpen(false); }} onRename={renameMyPlot} onRemove={toggleMyPlot} onClear={() => { clearMyPlots(); setOnlyMine(false); }} />
     </div>
-    <div ref={filterPanel} hidden={searchTab === 'mine'}><RegisterFilters value={filters} onChange={handleFilterChange} options={meta?.filter_options} onOpenPermitList={openPermitList} /></div>
+    <div ref={filterPanel} hidden={searchTab === 'mine'}><RegisterFilters value={filters} onChange={handleFilterChange} options={meta?.filter_options} planning={meta?.planning} onOpenPermitList={openPermitList} /></div>
     <div hidden={searchTab === 'mine'}><DatasetSummary meta={meta} /></div>
     </div>
     <nav className="sidebar-footer" aria-label={lang === 'bg' ? 'Информация за сайта' : 'Site information'}><a href="/about.html">{lang === 'bg' ? 'За данните' : 'About the data'}</a><a href="/privacy.html">{lang === 'bg' ? 'Поверителност' : 'Privacy'}</a>{hasAnalyticsConfiguration() && <button type="button" onClick={() => { setSearchOpen(false); window.dispatchEvent(new Event(ANALYTICS_SETTINGS_EVENT)); }}>{lang === 'bg' ? 'Аналитика' : 'Analytics'}</button>}</nav>

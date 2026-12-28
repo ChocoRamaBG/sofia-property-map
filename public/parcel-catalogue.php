@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/city.php';
+require_once __DIR__ . '/planning-data.php';
 
 // Immutable official parcel identities and display points. No database writes.
 function parcel_catalogue_available(?array $snapshot): bool {
@@ -137,6 +138,7 @@ function parcel_catalogue_filter_ids(PDO $pdo, ?array $registry, ?array $cadastr
     }
     $flags = $flags ?? parcel_catalogue_flags($pdo, $registry);
     foreach ($ids as $id => $_) if (!parcel_catalogue_document_match($id, $registry, $flags, $filter)) unset($ids[$id]);
+    $ids = planning_filter_ids($ids, $filter);
     if ($filter['cadastre_active']) $ids = cadastre_matching_ids($cadastre, $ids, $filter);
     return keyword_matching_ids($pdo, $registry, $cadastre, $ids, $filter);
 }

@@ -9,6 +9,9 @@ import '@/components/map/MyPlots.css';
 import PlotSummary from './PlotSummary';
 import DocumentCompanies from './DocumentCompanies';
 import DocumentFacts from './DocumentFacts';
+import PlanningRecords, { PlanningLimits } from './PlanningRecords';
+import PlotAddress from './PlotAddress';
+import { officialPage } from '@/lib/planning';
 import { documentMatches, documentOrder, withoutRepeats } from '@/lib/documentFacts';
 import DocumentTypeIcon from '@/components/DocumentTypeIcon';
 import RegisteredBusinesses from './RegisteredBusinesses';
@@ -87,7 +90,8 @@ function collectOverview(sources, lang) {
   }).filter((field) => field.values.length);
 }
 
-function RegisterDocument({ source, document, lang, t, hideHeading = false, matched = false }) {
+function RegisterDocument({ source, document, lang, t, hideHeading = false, matched = false, links }) {
+  const page = officialPage(links, source.code, document.record_key);
   const entries = Object.entries(document.raw_fields || {});
   return <article className="register-document">
     {!hideHeading && <div className="document-heading"><DocumentTypeIcon type={source.code} size={15} /><strong>{recordTitle(source, document, lang, t)}</strong></div>}
@@ -98,7 +102,7 @@ function RegisterDocument({ source, document, lang, t, hideHeading = false, matc
     </div>
     <DocumentFacts facts={document.facts} />
     {entries.length ? <details className="document-fields-disclosure"><summary>{lang === 'bg' ? 'Всички полета от регистъра' : 'All register fields'} <span>{entries.length}</span><ChevronDown size={14} aria-hidden="true" /></summary><dl>{entries.map(([label, value]) => <div className="register-field" key={label}><dt>{fieldLabel(source.code, label, lang)}</dt><dd className={!hasValue(value) ? 'register-field-empty' : undefined}>{hasValue(value) ? documentFieldValue(source, label, value, lang) : t('panel.fieldEmpty')}</dd></div>)}</dl></details> : <p className="document-fields-empty">{t('panel.noFields')}</p>}
-    <a className="document-source-link" href={source.source_url} target="_blank" rel="noreferrer">{t('panel.verifyRecord')}<ArrowUpRight size={13} /></a>
+    <a className="document-source-link" href={page || source.source_url} target="_blank" rel="noreferrer">{page ? (lang === 'bg' ? 'Отвори официалния документ' : 'Open the official document') : t('panel.verifyRecord')}<ArrowUpRight size={13} /></a>
   </article>;
 }
 
@@ -190,8 +194,11 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
         {(state.loading || state.key !== key || state.error) && <BoundaryDimensions parcel={parcel} currentKey={key} lang={lang} t={t} />}
         {state.loading || state.key !== key ? <div className="details-loading"><Loader2 size={24} className="animate-spin" /><span>{t('panel.loading')}</span></div> : state.error ? <div className="details-error" role="alert">{t('panel.loadError')}<p>{state.error}</p></div> : <>
           {plot.catalogue_status === 'not_in_latest_snapshot' && <ParcelCatalogueStatus status={plot.catalogue_status} source={plot.catalogue_source} lang={lang} />}
+          <PlotAddress cadastre={currentData?.cadastre} sources={sources} plot={plot} />
+          <PlanningLimits records={currentData?.planning} />
           <PlotSummary cadastre={currentData?.cadastre} sources={sources} onOpenSource={goToSource} />
           {myPlotButton}
+          <PlanningRecords key={key} records={currentData?.planning} />
           {sources.length > 0 && <DocumentCompanies sources={sources} onFindCompany={onFindCompany} />}
           <div className="record-summary"><h3>{t('panel.allAvailableRecords')}</h3><span>{t('panel.recordsCount', { n: count })}</span></div>
           {count > 0 && <p className="record-versions-note">{t('panel.recordVersions')}</p>}
@@ -199,8 +206,8 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
           <div className="source-cards">{sources.map((source) => <details className="source-card source-card-disclosure" key={source.code} open={source.documents.some((document) => documentMatches(source.code, document, filters)) || undefined} ref={(element) => { sourceSections.current[source.code] = element; }} style={{ '--source-color': sourceColor(source.code) }}>
             <summary className="source-disclosure-heading"><span><strong>{sourceShortLabel(source, lang, t)}</strong><small>{t('panel.recordsCount', { n: source.documents?.length || 0 })}</small></span><ChevronDown size={17} aria-hidden="true" /></summary>
             <div className="source-card-header"><div className="source-card-kind-row"><span className="source-kind">{t(`source.${source.code}`) === `source.${source.code}` ? sourceLabel(source, lang) : t(`source.${source.code}`)}</span><span className="source-record-count">{t('panel.recordsCount', { n: source.documents?.length || 0 })}</span></div><h4>{sourceLabel(source, lang)}</h4><p>{source.snapshot_date ? t('dataset.snapshot', { date: displayDate(source.snapshot_date, lang) }) : t('dataset.dateUnknown')}</p><a href={source.source_url} target="_blank" rel="noreferrer">{t('panel.openSource')}<ArrowUpRight size={15} /></a></div>
-            {source.documents?.[0] && <RegisterDocument source={source} document={source.documents[0]} lang={lang} t={t} matched={documentMatches(source.code, source.documents[0], filters)} />}
-            {source.documents.length > 1 && <details className="source-additional-records"><summary>{lang === 'bg' ? 'Още записи от този регистър' : 'More records from this register'}<span>{source.documents.length - 1}</span><ChevronDown size={15} aria-hidden="true" /></summary>{source.documents.slice(1).map((document) => <details className="register-record-disclosure" key={document.id}><summary><DocumentTypeIcon type={source.code} size={15} /><span><strong>{recordTitle(source, document, lang, t)}</strong><small>{document.issued_at ? displayDate(document.issued_at, lang) : t('dataset.dateUnknown')}</small></span><ChevronDown size={15} aria-hidden="true" /></summary><RegisterDocument source={source} document={document} lang={lang} t={t} hideHeading matched={documentMatches(source.code, document, filters)} /></details>)}</details>}
+            {source.documents?.[0] && <RegisterDocument source={source} document={source.documents[0]} lang={lang} t={t} matched={documentMatches(source.code, source.documents[0], filters)} links={currentData?.document_links} />}
+            {source.documents.length > 1 && <details className="source-additional-records"><summary>{lang === 'bg' ? 'Още записи от този регистър' : 'More records from this register'}<span>{source.documents.length - 1}</span><ChevronDown size={15} aria-hidden="true" /></summary>{source.documents.slice(1).map((document) => <details className="register-record-disclosure" key={document.id}><summary><DocumentTypeIcon type={source.code} size={15} /><span><strong>{recordTitle(source, document, lang, t)}</strong><small>{document.issued_at ? displayDate(document.issued_at, lang) : t('dataset.dateUnknown')}</small></span><ChevronDown size={15} aria-hidden="true" /></summary><RegisterDocument source={source} document={document} lang={lang} t={t} hideHeading matched={documentMatches(source.code, document, filters)} links={currentData?.document_links} /></details>)}</details>}
           </details>)}</div>
           {CITY.companies && <RegisteredBusinesses cadastralId={key} lang={lang} />}
           {count > 0 && <details className="details-more"><summary>{lang === 'bg' ? 'Адрес и описание на строежите' : 'Address and project descriptions'}<ChevronDown size={17} aria-hidden="true" /></summary>

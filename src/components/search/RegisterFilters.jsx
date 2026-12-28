@@ -6,6 +6,7 @@ import { activeFilterCount, invalidFilterArea } from '@/lib/propertyFilters';
 import { CITY } from '@/lib/city';
 import { factOption, scaleForFacts } from '@/lib/documentFacts';
 import FactFilters from './FactFilters';
+import PlanningFilters from './PlanningFilters';
 import './RegisterFilters.css';
 
 // Every city shows the same rows in the same order. A register that a city does
@@ -116,7 +117,7 @@ function DocumentPeriod({ id, label, range, latest, onChange }) {
   </div>;
 }
 
-export default function RegisterFilters({ value: filters, onChange, options, onOpenPermitList }) {
+export default function RegisterFilters({ value: filters, onChange, options, planning, onOpenPermitList }) {
   const { t, lang, pick } = useI18n();
   const id = useId();
   const noRecords = filters.recordTypes.includes('no_records');
@@ -229,6 +230,7 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
     </div>}
 
     {factGroups.length > 0 && !noRecords && <FactFilters groups={factGroups} selected={filters.facts} onChange={setFacts} />}
+    {planning?.available && <PlanningFilters groups={planning.groups} filters={filters} onChange={update} />}
     {(!options?.fact_groups?.length || filters.descriptionTag) && <div className="property-filters-group">
       <h3><label htmlFor={id + '-kind'}>{pick('Вид строеж', 'Kind of project')}</label></h3>
       <select id={id + '-kind'} value={filters.descriptionTag} disabled={!documentsAvailable || (noRecords && !filters.descriptionTag)} onChange={(event) => update({ descriptionTag: event.target.value })}><option value="">{pick('Всички', 'Any')}</option>{descriptions.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select>

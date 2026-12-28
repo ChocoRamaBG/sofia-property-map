@@ -46,6 +46,9 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual((rows[0]["k"], rows[0]["n"], rows[0]["d"], rows[0]["x"], rows[0]["ids"]), ("order-approve", "РВТ26-РА50-43", "2026-03-31", "изменение на план за регулация", ["68134.1980.271", "68134.1980.942"]))
         self.assertEqual([path for _, path in rows[0]["f"]], ["d5jR="])
 
+    def test_interface_names_are_current(self):
+        self.assertEqual(p.LABELS_FILE.read_text(encoding="utf-8"), p.labels(), "Run scripts/planning_registers.py --labels")
+
     def test_page_parser(self):
         page = p.Page('<form id="XSearchForms" action="/a"><input name="q" value="1"><select name="R"><option value=""></option><option value="7">А</option></select></form><table><tr><td>a<br>b <a href="/x?url=1">файл</a></td></tr></table>')
         self.assertEqual((page.forms[0]["fields"], page.forms[0]["options"]["R"]), ({"q": "1", "R": ""}, ["7"]))
