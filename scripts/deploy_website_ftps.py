@@ -51,7 +51,7 @@ def main() -> None:
             try:
                 previous = read_remote(ftp, f'{REMOTE_ROOT}/{name}', MAX_FILE_BYTES)
             except error_perm as error:
-                if name not in ('city.php', 'development-data.php', 'boundary-data.php', 'parcel-catalogue.php', 'business-data.php') or not str(error).startswith('550'):
+                if name not in ('city.php', 'project-scale.php', 'development-data.php', 'boundary-data.php', 'parcel-catalogue.php', 'business-data.php') or not str(error).startswith('550'):
                     raise
             else:
                 (args.backup / name).write_bytes(previous)

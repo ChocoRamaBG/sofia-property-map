@@ -39,6 +39,24 @@ jobs:
       - run: python -m pip install -r scripts/requirements-monthly.txt
       - name: Check the project size rules
         run: python scripts/test_project_scale.py && python scripts/test_project_scale_php.py
+      # The live site must already read the format these rules produce.
+      - name: Check that this version of the website is published
+        run: |
+          python - <<'PY'
+          import os, ssl, io, hashlib
+          from ftplib import FTP_TLS
+          from pathlib import Path
+          ftp = FTP_TLS(context=ssl.create_default_context(), timeout=60)
+          ftp.connect(os.environ['FTP_HOST'], 21); ftp.login(os.environ['FTP_USER'], os.environ['FTP_PASSWORD']); ftp.prot_p()
+          for name in ('api.php', 'project-scale.php'):
+              live = io.BytesIO(); ftp.retrbinary(f'RETR /htdocs/{name}', live.write)
+              if live.getvalue() != Path('public', name).read_bytes():
+                  raise SystemExit(f'{name} on the site differs. Run "Publish SofiaPermits website" first.')
+          PY
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
       - name: Fetch the published observations
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
