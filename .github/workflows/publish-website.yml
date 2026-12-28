@@ -40,6 +40,9 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Install the packages of the API tests
+        if: ${{ inputs.api_only != true }}
+        run: python -m pip install -r scripts/requirements-boundaries.txt openpyxl==3.1.5
       - name: Compile PHP source syntax before publication
         run: |
           php -l public/city.php
