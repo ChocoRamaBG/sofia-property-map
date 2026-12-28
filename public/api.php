@@ -170,7 +170,7 @@ function map_filter_params(): array {
     if (in_array('no_records', $types, true) && (count($types) !== 1 || $advanced)) {
         throw new InvalidArgumentException('Properties without linked records cannot be combined with document filters.');
     }
-    return ['record_types' => $types, 'exclude_types' => $excluded, 'match' => $match, 'district' => $district, 'description_tag' => $descriptionTag, 'scale' => $scale, 'facts' => $facts, 'fact_masks' => [],
+    return ['planning' => planning_params(), 'record_types' => $types, 'exclude_types' => $excluded, 'match' => $match, 'district' => $district, 'description_tag' => $descriptionTag, 'scale' => $scale, 'facts' => $facts, 'fact_masks' => [],
         'date_from' => $legacyDateRange['from'], 'date_to' => $legacyDateRange['to'], 'document_dates' => $documentDates,
         'has_address' => $address === '1', 'advanced' => $advanced,
         'area_min_m2' => $areaMin, 'area_max_m2' => $areaMax, 'area_active' => $areaActive,
@@ -1579,6 +1579,7 @@ function registry_plot_sources(string $id, array $registry): array {
             'snapshot_date' => array_key_exists('snapshot_date', $document) ? $document['snapshot_date'] : document_snapshot_date($document['snapshot_file'] ?? null, $fallback),
             'issued_at' => $document['issued_at'] ?? null,
             'companies' => array_merge(development_investors($fields), development_supervisors($fields)),
+            'private_clients' => development_private_clients($fields),
             'facts' => document_facts($document['source_code'], $document['raw_fields']),
             'raw_fields' => $document['raw_fields'],
         ];
@@ -1590,6 +1591,7 @@ try {
     $action = $_GET['action'] ?? '';
     city_profile();
     $filter = in_array($action, ['viewport', 'search', 'boundaries'], true) ? map_filter_params() : null;
+    if ($action === 'planning') respond(planning_list());
     $configFile = __DIR__ . '/private/config.php';
     if (!is_file($configFile)) {
         respond(['error' => 'Database is not configured. Copy private/config.example.php to private/config.php and enter the hosting database credentials.'], 503);
@@ -1649,7 +1651,7 @@ try {
             } else $counts = array_replace($counts, parcel_catalogue_meta_counts($pdo, $parcelCatalogue, $registry));
             $counts['linked_exploitation_certificates'] = $registry['linked_certificates'];
             respond(['counts' => $counts, 'imports' => $registry['imports'], 'registry_generated_at' => $registry['generated_at'],
-                'filter_options' => $registry['filter_options'] + ['parcel_area' => cadastre_filter_options($cadastre), 'cadastre' => cadastre_attribute_options($cadastre)], 'cadastre' => cadastre_metadata($cadastre), 'boundaries' => $boundaryMeta, 'parcel_catalogue' => parcel_catalogue_metadata($parcelCatalogue)]);
+                'filter_options' => $registry['filter_options'] + ['parcel_area' => cadastre_filter_options($cadastre), 'cadastre' => cadastre_attribute_options($cadastre)], 'cadastre' => cadastre_metadata($cadastre), 'boundaries' => $boundaryMeta, 'parcel_catalogue' => parcel_catalogue_metadata($parcelCatalogue), 'planning' => planning_metadata()]);
         }
         $counts['documents_by_source'] = [];
         $counts['plots_by_source'] = [];
@@ -1784,10 +1786,11 @@ try {
             $catalogueEntry = $parcelCatalogue === null ? null : parcel_catalogue_entry($parcelCatalogue, $id);
             if ($catalogueEntry !== null) $plot = $catalogueEntry;
             $cadastreRecord = cadastre_plot($id, $cadastre);
-            if (!$plot && !isset($registry['by_id'][$id]) && $cadastreRecord === null) respond(['error' => 'No record was found for this cadastral identifier.'], 404);
+            $planning = planning_plot($id);
+            if (!$plot && !isset($registry['by_id'][$id]) && $cadastreRecord === null && !($planning['planning'] ?? [])) respond(['error' => 'No record was found for this cadastral identifier.'], 404);
             if (!$plot) $plot = ['cadastral_id' => $id, 'lat' => null, 'lng' => null];
             respond(['plot' => $parcelCatalogue === null ? registry_plot($plot, $registry) : parcel_catalogue_plot($plot, $parcelCatalogue, $registry['flags'], $catalogueEntry !== null), 'sources' => registry_plot_sources($id, $registry),
-                'cadastre' => $cadastreRecord, 'cadastre_status' => cadastre_plot_status($cadastreRecord, $cadastre)]);
+                'cadastre' => $cadastreRecord, 'cadastre_status' => cadastre_plot_status($cadastreRecord, $cadastre)] + $planning);
         }
         $stmt = $pdo->prepare('SELECT p.cadastral_id, p.latitude AS lat, p.longitude AS lng, ' . document_flags_select() . ' FROM parcels p ' . document_flags_join() . ' WHERE p.cadastral_id = :id LIMIT 1');
         $stmt->execute(['id' => $id]);

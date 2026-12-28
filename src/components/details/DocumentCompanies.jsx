@@ -1,31 +1,56 @@
 import React from 'react';
-import { Building2, Search } from 'lucide-react';
+import { Building2, HardHat, Search, ShieldCheck } from 'lucide-react';
+import { CITY } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
-import { displayDate } from '@/lib/registerUi';
+import { displayDate, privateClients } from '@/lib/registerUi';
 import './DocumentCompanies.css';
 
-const ROLES = { 'Възложител': 'Client', 'Инвеститор': 'Investor', 'Строителен надзор': 'Construction supervision' };
 const comparable = (value) => value.toLocaleLowerCase('bg').replace(/[„“"'\s]+/g, ' ').trim();
 /** The register search compares plain text, so it needs the bare name. */
 const searchable = (value) => (value.match(/„(.+?)“/)?.[1] || value).trim();
+const isSupervisor = (company) => company.label === 'Строителен надзор';
 
-/** Companies stated in this plot's documents, one row per company and role. */
-export default function DocumentCompanies({ sources, onFindCompany }) {
-  const { lang, pick } = useI18n();
+/** One row per company, with the date of the newest document that names it. */
+function collect(sources, wanted) {
   const companies = new Map();
   for (const source of sources) for (const document of source.documents || []) for (const company of document.companies || []) {
-    const key = `${company.label}|${comparable(company.value)}`;
+    if (!wanted(company)) continue;
+    const key = comparable(company.value);
     const known = companies.get(key);
     if (!known) companies.set(key, { ...company, date: document.issued_at || '' });
     else if ((document.issued_at || '') > known.date) known.date = document.issued_at;
   }
-  const rows = [...companies.values()].sort((a, b) => Object.keys(ROLES).indexOf(a.label) - Object.keys(ROLES).indexOf(b.label) || b.date.localeCompare(a.date));
+  return [...companies.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Who builds and who supervises. Both roles are always listed, also when unknown. */
+export default function DocumentCompanies({ sources, onFindCompany, onOpenSource }) {
+  const { lang, pick } = useI18n();
+  const clients = collect(sources, (company) => !isSupervisor(company));
+  const supervisors = collect(sources, isSupervisor);
+  const permits = sources.filter((source) => source.code.startsWith('building_permits'));
+  const hasCertificate = sources.some((source) => source.code.startsWith('exploitation_certificates') && source.documents?.length);
+  // The permit with the most named persons: adding permits up would count people twice.
+  const people = permits.flatMap((source) => (source.documents || []).map((document) => ({ code: source.code, ...document.private_clients })))
+    .sort((a, b) => (b.count || 0) - (a.count || 0) || Number(Boolean(b.withheld)) - Number(Boolean(a.withheld)))[0];
+  const persons = privateClients(people, lang);
+  const noSupervisor = CITY.supervisors === false
+    ? pick(`Община ${CITY.bg} не публикува тези данни.`, `${CITY.en} Municipality does not publish this.`)
+    : hasCertificate ? pick('Не е посочен в Акт 16.', 'Not named in Act 16.')
+      : pick('Още не е известен. Общината го публикува чак с Акт 16.', 'Not known yet. The municipality publishes it only with Act 16.');
+  const row = (company) => <li key={company.value}>
+    <div><strong>{company.value}</strong>{company.date && <small>{displayDate(company.date, lang)}</small>}</div>
+    {onFindCompany && <button type="button" onClick={() => onFindCompany(searchable(company.value))} aria-label={pick(`Покажи всички имоти с ${company.value}`, `Show all plots with ${company.value}`)}><Search size={14} aria-hidden="true" />{pick('Всички имоти', 'All plots')}</button>}
+  </li>;
   return <section className="document-companies" aria-labelledby="document-companies-title">
-    <h3 id="document-companies-title"><Building2 size={16} aria-hidden="true" />{pick('Фирми по документите', 'Companies in the documents')}</h3>
-    {rows.length > 0 ? <ul>{rows.map((company) => <li key={company.label + company.value}>
-      <div><small>{lang === 'bg' ? company.label : ROLES[company.label] || company.label}{company.date && ` · ${displayDate(company.date, lang)}`}</small><strong>{company.value}</strong></div>
-      {onFindCompany && <button type="button" onClick={() => onFindCompany(searchable(company.value))} aria-label={pick(`Покажи всички имоти с ${company.value}`, `Show all plots with ${company.value}`)}><Search size={14} aria-hidden="true" />{pick('Всички имоти', 'All plots')}</button>}
-    </li>)}</ul> : <p>{pick('В свързаните документи няма посочена фирма.', 'The linked documents do not name a company.')}</p>}
-    {rows.length > 0 && <p>{pick('Възложителят идва от разрешението, а надзорът — от Акт 16. Фирмата строител не се публикува в тези регистри.', 'The client comes from the permit and the supervisor from Act 16. These registers do not publish the building contractor.')}</p>}
+    <h3 id="document-companies-title"><HardHat size={16} aria-hidden="true" />{pick('Кой строи и кой контролира', 'Who builds and who supervises')}</h3>
+    <h4><Building2 size={14} aria-hidden="true" />{pick('Възложител', 'Client')}</h4>
+    {clients.length > 0 || persons ? <ul>{clients.map(row)}{persons && <li>
+      <div><strong>{clients.length > 0 ? pick(`и ${persons.toLocaleLowerCase('bg')}`, `and ${persons.toLowerCase()}`) : persons}</strong><small>{pick('Имената са в официалния документ', 'The names are in the official document')}</small></div>
+      {onOpenSource && <button type="button" onClick={() => onOpenSource(people.code)}>{pick('Към документа', 'See document')}</button>}
+    </li>}</ul> : <p>{pick('Не е посочен в наличните документи.', 'Not named in the available documents.')}</p>}
+    <h4><ShieldCheck size={14} aria-hidden="true" />{pick('Строителен надзор', 'Construction supervision')}</h4>
+    {supervisors.length > 0 ? <ul>{supervisors.map(row)}</ul> : <p>{noSupervisor}</p>}
+    <p className="document-companies-note">{pick('Фирмата, която изпълнява строежа, не се публикува в тези регистри.', 'These registers do not publish the company that carries out the works.')}</p>
   </section>;
 }

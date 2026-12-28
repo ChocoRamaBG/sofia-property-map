@@ -1,0 +1,110 @@
+[
+ {
+  "key": "plans",
+  "bg": "Планове и заявления",
+  "en": "Plans and applications",
+  "options": [
+   {
+    "key": "plan-visa",
+    "bg": "Поискана виза",
+    "en": "Visa requested"
+   },
+   {
+    "key": "plan-request",
+    "bg": "Поискан нов план (ПУП)",
+    "en": "New plan requested"
+   },
+   {
+    "key": "plan-procedure",
+    "bg": "План в процедура",
+    "en": "Plan in procedure"
+   },
+   {
+    "key": "plan-force",
+    "bg": "Влязъл в сила план",
+    "en": "Plan in force"
+   },
+   {
+    "key": "plan-special",
+    "bg": "Проект по чл. 135а",
+    "en": "Project under art. 135a"
+   },
+   {
+    "key": "plan-stopped",
+    "bg": "Спрян или обжалван план",
+    "en": "Plan stopped or appealed"
+   }
+  ]
+ },
+ {
+  "key": "orders",
+  "bg": "Заповеди за плана",
+  "en": "Planning orders",
+  "options": [
+   {
+    "key": "order-allow",
+    "bg": "Разрешен нов план",
+    "en": "New plan allowed"
+   },
+   {
+    "key": "order-approve",
+    "bg": "Одобрен или изменен план",
+    "en": "Plan approved or amended"
+   },
+   {
+    "key": "order-refuse",
+    "bg": "Отказан или прекратен план",
+    "en": "Plan refused or ended"
+   },
+   {
+    "key": "order-other",
+    "bg": "Друга заповед",
+    "en": "Other order"
+   }
+  ]
+ },
+ {
+  "key": "other",
+  "bg": "Други решения",
+  "en": "Other decisions",
+  "options": [
+   {
+    "key": "change-use",
+    "bg": "Променено предназначение на обект",
+    "en": "Changed use of a unit"
+   },
+   {
+    "key": "council-report",
+    "bg": "Доклад до общинския съвет",
+    "en": "Report to the council"
+   }
+  ]
+ },
+ {
+  "key": "limits",
+  "bg": "Ограничения и рискове",
+  "en": "Restrictions and risks",
+  "options": [
+   {
+    "key": "limit-expropriation",
+    "bg": "Предвидено отчуждаване",
+    "en": "Planned expropriation"
+   },
+   {
+    "key": "limit-removal",
+    "bg": "Заповед за премахване на строеж",
+    "en": "Order to remove a structure"
+   },
+   {
+    "key": "limit-stop",
+    "bg": "Спрян или опасен строеж",
+    "en": "Stopped or dangerous building"
+   },
+   {
+    "key": "limit-movable",
+    "bg": "Премахване на павилион или реклама",
+    "en": "Removal of a kiosk or sign"
+   }
+  ]
+ }
+]

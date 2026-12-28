@@ -386,6 +386,11 @@ export default function Home() {
     setReturnToDevelopment(true); changeWorkspace('map');
     mapRef.current?.setView(INITIAL_VIEW.center, CITY.overviewZoom, { animate: false });
   }, [changeWorkspace, handleFilterChange, changeMapDataset]);
+  const openPlanningMap = useCallback((planning, planningSince) => {
+    changeMapDataset('properties'); handleFilterChange({ planning, planningSince });
+    setReturnToDevelopment(true); changeWorkspace('map');
+    mapRef.current?.setView(INITIAL_VIEW.center, CITY.overviewZoom, { animate: false });
+  }, [changeWorkspace, handleFilterChange, changeMapDataset]);
   /** Replaces the conditions: the person asks for everything by one company. */
   const findCompany = useCallback((name) => {
     fitSearchResults.current = true;
@@ -562,7 +567,7 @@ export default function Home() {
       <MyPlotsPanel items={mine.items} loading={mine.loading} error={mine.error} onRetry={mine.retry} only={hidingRest} onOnlyChange={changeOnlyMine} picking={pickingPlots} onPickingChange={changePicking} selectedKey={selected?.cadastral_id || null}
         onOpen={openMine} onShowAll={() => { showAllMine(); if (isMobile) setSearchOpen(false); }} onRename={renameMyPlot} onRemove={toggleMyPlot} onClear={() => { clearMyPlots(); setOnlyMine(false); }} />
     </div>
-    <div ref={filterPanel} hidden={searchTab === 'mine'}><RegisterFilters value={filters} onChange={handleFilterChange} options={meta?.filter_options} onOpenPermitList={openPermitList} /></div>
+    <div ref={filterPanel} hidden={searchTab === 'mine'}><RegisterFilters value={filters} onChange={handleFilterChange} options={meta?.filter_options} planning={meta?.planning} onOpenPermitList={openPermitList} /></div>
     <div hidden={searchTab === 'mine'}><DatasetSummary meta={meta} /></div>
     </div>
     <nav className="sidebar-footer" aria-label={lang === 'bg' ? 'Информация за сайта' : 'Site information'}><a href="/about.html">{lang === 'bg' ? 'За данните' : 'About the data'}</a><a href="/privacy.html">{lang === 'bg' ? 'Поверителност' : 'Privacy'}</a>{hasAnalyticsConfiguration() && <button type="button" onClick={() => { setSearchOpen(false); window.dispatchEvent(new Event(ANALYTICS_SETTINGS_EVENT)); }}>{lang === 'bg' ? 'Аналитика' : 'Analytics'}</button>}</nav>
@@ -572,7 +577,7 @@ export default function Home() {
     <div className="map-app">
       <AppHeader activeWorkspace={workspace} onWorkspaceChange={changeWorkspace} alertCount={marketAlertCount} />
       {marketVisited && <div className="offers-workspace-host" hidden={workspace !== 'offers'}><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={24} className="animate-spin" />{lang === 'bg' ? 'Зареждане на обявите…' : 'Loading offers…'}</div>}><MarketDashboard active={workspace === 'offers'} onAlertCountChange={setMarketAlertCount} /></AsyncPanel></div>}
-      {developmentVisited && <div className="development-workspace-host" hidden={workspace !== 'activity'}><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={24} className="animate-spin" />{lang === 'bg' ? 'Зареждане на строителната активност…' : 'Loading construction activity…'}</div>}><DevelopmentDashboard periodRequest={permitListRequest} onOpenPlot={openDevelopmentPlot} onOpenMap={openDevelopmentMap} onOpenOffers={() => changeWorkspace('offers')} /></AsyncPanel></div>}
+      {developmentVisited && <div className="development-workspace-host" hidden={workspace !== 'activity'}><AsyncPanel fallback={<div className="workspace-loading" role="status"><Loader2 size={24} className="animate-spin" />{lang === 'bg' ? 'Зареждане на строителната активност…' : 'Loading construction activity…'}</div>}><DevelopmentDashboard periodRequest={permitListRequest} onOpenPlot={openDevelopmentPlot} onOpenMap={openDevelopmentMap} onOpenPlanningMap={openPlanningMap} onOpenOffers={() => changeWorkspace('offers')} /></AsyncPanel></div>}
       {workspace === 'map' && returnToDevelopment && <div className="development-return-bar"><button type="button" onClick={backToDevelopment}><ArrowLeft size={16} />{lang === 'bg' ? 'Обратно към строителната активност' : 'Back to construction activity'}</button><span>{lang === 'bg' ? 'Избраният период и списъкът са запазени.' : 'Your selected period and list are preserved.'}</span></div>}
       {mapVisited && <main hidden={workspace !== 'map'} className={`map-workspace ${selected ? 'has-selected' : ''}`}>
         {!isMobile && <aside id="map-sidebar" ref={sidebarScroll} className="workspace-sidebar" hidden={sidebarCollapsed} aria-label={t('search.title')}>{sidebar}</aside>}
