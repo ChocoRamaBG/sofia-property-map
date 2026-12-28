@@ -14,7 +14,14 @@ const DOCUMENTS = [
   ['projecting_visas', 'Виза за проектиране', 'Design visa'],
 ];
 const AVAILABLE = DOCUMENTS.map(([type]) => type).filter((type) => CITY.registers.includes(type));
-const MONTHS = [1, 3, 6, 12];
+const MONTHS = [1, 3, 6, 12, 36, 60];
+const periodLabel = (count, pick) => count === 1 ? pick('Последния 1 месец', 'Last month') : count > 12 ? pick(`Последните ${count / 12} години`, `Last ${count / 12} years`) : pick(`Последните ${count} месеца`, `Last ${count} months`);
+// Stages before Act 16. They hold for every year and every new publication.
+const STAGES = [
+  ['permit', 'С разрешение', 'With a permit', { recordTypes: ['building_permits'], excludeTypes: ['exploitation_certificates'] }],
+  ['visa', 'Само с виза', 'Only a visa', { recordTypes: ['projecting_visas'], excludeTypes: ['exploitation_certificates', 'building_permits'] }],
+  ['both', 'И двете', 'Either one', { recordTypes: ['building_permits', 'projecting_visas'], excludeTypes: ['exploitation_certificates'], match: 'any' }],
+];
 const SCALES = [
   ['large', 'Големи сгради', 'Large buildings', 'Блокове, офиси, хотели, складове, надстройки и обновяване на цяла сграда.', 'Apartment blocks, offices, hotels, warehouses, added floors and whole-building renovation.'],
   ['whole', 'И къщи', 'And houses', 'Всички цели сгради, включително еднофамилни къщи и вили.', 'All complete buildings, including single-family houses and villas.'],
@@ -95,7 +102,7 @@ function DocumentPeriod({ id, label, range, latest, onChange }) {
     <label htmlFor={id}>{pick('Издадено', 'Issued')}</label>
     <select id={id} aria-label={`${label} — ${pick('издадено', 'issued')}`} value={value} onChange={(event) => select(event.target.value)}>
       <option value="all">{pick('Всички години', 'All years')}</option>
-      {latest && MONTHS.map((count) => <option key={count} value={count}>{count === 1 ? pick('Последния 1 месец', 'Last month') : pick(`Последните ${count} месеца`, `Last ${count} months`)}</option>)}
+      {latest && MONTHS.map((count) => <option key={count} value={count}>{periodLabel(count, pick)}</option>)}
       <option value="custom">{pick('Избрани дати…', 'Chosen dates…')}</option>
     </select>
     {value === 'custom' && <div className="document-choice-dates">
@@ -121,30 +128,36 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
   const scaleAvailable = options?.project_scales?.length > 0;
   const areaAvailable = options?.parcel_area?.available === true;
   const areaError = invalidFilterArea(filters);
+  const measurable = (type) => type === 'building_permits' || type === 'exploitation_certificates';
+  const sizeMatters = scaleAvailable && filters.recordTypes.some(measurable);
   const update = (patch) => onChange({ ...filters, ...patch });
 
   /** Rows combine with "and": each one narrows the same plot. */
-  const setDocuments = (states, dates = {}, extra = {}) => {
+  const setDocuments = (states, dates = {}) => {
     const next = Object.fromEntries(AVAILABLE.map((type) => [type, states[type] ?? stateOf(type)]));
     const required = AVAILABLE.filter((type) => next[type] === 'with');
     // Asking for a document means asking for real buildings, until the person
-    // widens it. Without a required document there is nothing to measure.
-    const scale = !required.length || !scaleAvailable ? '' : filters.recordTypes.length && !noRecords ? filters.scale : 'large';
+    // widens it. A design visa states no description, so it has no size.
+    const scale = !scaleAvailable || !required.some(measurable) ? '' : filters.recordTypes.some(measurable) ? filters.scale : 'large';
+    const sameDocuments = AVAILABLE.every((type) => next[type] === stateOf(type));
     update({ scale,
-      recordTypes: required, excludeTypes: AVAILABLE.filter((type) => next[type] === 'without'), match: 'all',
+      recordTypes: required, excludeTypes: AVAILABLE.filter((type) => next[type] === 'without'), match: sameDocuments ? filters.match : 'all',
       documentDates: Object.fromEntries(Object.keys(filters.documentDates).map((type) => [type, required.includes(type) ? dates[type] ?? filters.documentDates[type] : NO_DATES])),
-      dateFrom: '', dateTo: '', ...extra,
+      dateFrom: '', dateTo: '',
     });
   };
 
-  const latestPermit = latestDate(options, 'building_permits');
-  const upcomingFrom = latestPermit && monthsBefore(latestPermit, 12);
-  const upcoming = Boolean(upcomingFrom) && stateOf('building_permits') === 'with' && stateOf('exploitation_certificates') === 'without'
-    && filters.documentDates.building_permits.from === upcomingFrom && !filters.documentDates.building_permits.to
-    && (!scaleAvailable || filters.scale === 'large');
-  const toggleUpcoming = () => setDocuments(upcoming
-    ? { building_permits: 'any', exploitation_certificates: 'any' }
-    : { building_permits: 'with', exploitation_certificates: 'without', projecting_visas: 'any' }, { building_permits: { from: upcomingFrom, to: '' } }, { scale: upcoming || !scaleAvailable ? '' : 'large' });
+  const sameTypes = (left, right) => left.length === right.length && left.every((type) => right.includes(type));
+  const stage = STAGES.find(([, , , documents]) => sameTypes(filters.recordTypes, documents.recordTypes) && sameTypes(filters.excludeTypes, documents.excludeTypes)
+    && (documents.recordTypes.length === 1 || filters.match === 'any'))?.[0];
+  const setStage = (key) => {
+    const documents = STAGES.find(([name]) => name === key)[3];
+    update({ match: 'all', ...documents, dateFrom: '', dateTo: '',
+      scale: !scaleAvailable || !documents.recordTypes.some(measurable) ? '' : stage && sizeMatters ? filters.scale : 'large',
+      documentDates: Object.fromEntries(Object.keys(filters.documentDates).map((type) => [type, stage && documents.recordTypes.includes(type) ? filters.documentDates[type] : NO_DATES])) });
+  };
+  const toggleUpcoming = () => stage ? setDocuments(Object.fromEntries(AVAILABLE.map((type) => [type, 'any']))) : setStage('permit');
+  const visasAvailable = AVAILABLE.includes('projecting_visas');
 
   const descriptions = (options?.description_tags || []).map((item) => ({ key: item.key, label: KINDS[item.key]?.[lang === 'bg' ? 0 : 1] || item.key }));
   // Conditions that arrive with an older link or from the document list have no
@@ -162,11 +175,15 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
       {activeCount > 0 && <button type="button" onClick={() => onChange({})}><RotateCcw size={13} aria-hidden="true" />{pick('Изчисти', 'Clear')}</button>}
     </div>
 
-    <button type="button" className="upcoming-shortcut" aria-pressed={upcoming} disabled={!documentsAvailable || !upcomingFrom} onClick={toggleUpcoming}>
-      <HardHat size={20} aria-hidden="true" />
-      <span><strong>{pick('Предстоящи строежи', 'Upcoming construction')}</strong><small>{scaleAvailable ? pick('Големи сгради с разрешение от 12 месеца, без Акт 16', 'Large buildings with a permit from 12 months, no Act 16') : pick('Разрешение от последните 12 месеца, без Акт 16', 'Permit from the last 12 months, no Act 16')}</small></span>
-      <i aria-hidden="true" />
-    </button>
+    <div className={`upcoming${stage ? ' is-on' : ''}`}>
+      <button type="button" className="upcoming-shortcut" aria-pressed={Boolean(stage)} disabled={!documentsAvailable} onClick={toggleUpcoming}>
+        <HardHat size={20} aria-hidden="true" />
+        <span><strong>{pick('Предстоящи строежи', 'Upcoming construction')}</strong><small>{pick('Всички години, без Акт 16', 'All years, no Act 16')}</small></span>
+        <i aria-hidden="true" />
+      </button>
+      {stage && visasAvailable && <div className="document-choice-states upcoming-stages" role="radiogroup" aria-label={pick('Етап на строежа', 'Stage of the project')}>{STAGES.map(([key, bg, en]) => <label key={key} data-state="scale"><input type="radio" name={id + '-stage'} checked={stage === key} onChange={() => setStage(key)} /><span>{pick(bg, en)}</span></label>)}</div>}
+      {stage && stage !== 'permit' && <p className="property-filters-note">{stage === 'both' && pick('Имоти с разрешение или с виза. ', 'Plots with either a permit or a visa. ')}{pick('Визата е ранен етап: проектът още се подготвя. Регистърът не посочва какво ще се строи, затова визите се показват без оглед на мащаба.', 'A visa is an early stage: the project is still being prepared. The register does not say what will be built, so visas are shown whatever their size.')}</p>}
+    </div>
 
     {carried.length > 0 && <div className="carried-conditions">{carried.map((chip) => <button type="button" key={chip.key} onClick={chip.remove} aria-label={t('filter.remove', { filter: chip.label })}>{chip.label}<X size={13} aria-hidden="true" /></button>)}</div>}
 
@@ -188,11 +205,11 @@ export default function RegisterFilters({ value: filters, onChange, options, onO
           {state === 'with' && <DocumentPeriod id={`${id}-${type}-period`} label={label} range={filters.documentDates[type]} latest={latestDate(options, type)} onChange={(range) => setDocuments({}, { [type]: range })} />}
         </div>;
       })}
-      {withoutAct && <p className="property-filters-note">{pick('Без Акт 16 вероятно още не е построено, но не е сигурно: част от удостоверенията не посочват точен имот.', 'Without Act 16 the project is probably not finished, but not certainly: some certificates do not state an exact plot.')}</p>}
+      {withoutAct && <p className="property-filters-note">{pick('Без Акт 16 не означава сигурно, че не е построено, особено при стари разрешения. Най-големите сгради се въвеждат с разрешение от ДНСК, което не е в общинския регистър. За по-сигурни резултати изберете последните 3 години.', 'No Act 16 does not prove that nothing is built, especially for old permits. The largest buildings are approved by the state inspectorate (DNSK), outside the municipal register. For more certain results choose the last 3 years.')}</p>}
       {stateOf('building_permits') === 'with' && onOpenPermitList && <button type="button" className="permit-list-link" onClick={() => onOpenPermitList({ from: filters.documentDates.building_permits.from, scale: filters.scale })}>{pick('Виж разрешенията като списък', 'See the permits as a list')}<ArrowRight size={14} aria-hidden="true" /></button>}
     </div>
 
-    {scaleAvailable && filters.recordTypes.length > 0 && !noRecords && <div className="property-filters-group">
+    {sizeMatters && <div className="property-filters-group">
       <h3 id={id + '-scale'}>{pick('Мащаб на строежа', 'Project size')}</h3>
       <div className="document-choice-states project-scale" role="radiogroup" aria-labelledby={id + '-scale'}>{SCALES.map(([value, bg, en]) => <label key={value} data-state="scale"><input type="radio" name={id + '-scale'} checked={filters.scale === value} onChange={() => update({ scale: value })} /><span>{pick(bg, en)}</span></label>)}</div>
       <p className="property-filters-note">{pick(...SCALES.find(([value]) => value === filters.scale).slice(3))}</p>

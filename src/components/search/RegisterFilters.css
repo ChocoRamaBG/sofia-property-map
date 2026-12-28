@@ -6,15 +6,18 @@
 .property-filters-group { padding: 16px 0 0; }
 .property-filters-group > h3 { margin-bottom: 8px; font-size: 13px; font-weight: 650; color: #173b42; }
 
-.upcoming-shortcut { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 60px; padding: 10px 13px; border: 1px solid #ecdcbd; border-radius: 12px; background: #fdf8ee; color: #8a5511; text-align: left; transition: background .15s, border-color .15s; }
+.upcoming { border: 1px solid #ecdcbd; border-radius: 12px; background: #fdf8ee; transition: background .15s, border-color .15s; }
+.upcoming:has(.upcoming-shortcut:hover:not(:disabled)) { border-color: #c99a4c; }
+.upcoming.is-on { border-color: #8a5511; background: #fbf0db; }
+.upcoming-shortcut { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 60px; padding: 10px 13px; border-radius: 12px; background: none; color: #8a5511; text-align: left; }
+.document-choice-states.upcoming-stages { margin: 0 10px 10px; background: #f1e2c4; }
+.upcoming > .property-filters-note { margin: 0 13px 12px; }
 .upcoming-shortcut > svg { flex-shrink: 0; }
 .upcoming-shortcut > span { flex: 1; min-width: 0; }
 .upcoming-shortcut strong { display: block; font-size: 14px; font-weight: 650; color: #173b42; }
 .upcoming-shortcut small { display: block; font-size: 12px; color: #5d6f67; }
 .upcoming-shortcut > i { position: relative; flex-shrink: 0; width: 38px; height: 22px; border-radius: 11px; background: #cdbf9f; transition: background .15s; }
 .upcoming-shortcut > i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
-.upcoming-shortcut:hover:not(:disabled) { border-color: #c99a4c; }
-.upcoming-shortcut[aria-pressed="true"] { border-color: #8a5511; background: #fbf0db; }
 .upcoming-shortcut[aria-pressed="true"] > i { background: #8a5511; }
 .upcoming-shortcut[aria-pressed="true"] > i::after { transform: translateX(16px); }
 .upcoming-shortcut:disabled { opacity: .55; }
@@ -76,6 +79,8 @@
   .document-choice-states span { min-height: 38px; }
 }
 
+.upcoming-stages > label { flex: 1 1 auto; }
+.upcoming-stages span { min-height: 38px; white-space: nowrap; }
 .project-scale { width: 100%; }
 .project-scale > label { flex: 1 1 auto; }
 .project-scale span { min-height: 38px; white-space: nowrap; }
