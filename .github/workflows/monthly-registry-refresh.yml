@@ -28,6 +28,10 @@ jobs:
     uses: ./.github/workflows/refresh-cities.yml
     secrets: inherit
 
+  planning-registers:
+    uses: ./.github/workflows/refresh-planning.yml
+    secrets: inherit
+
   business-addresses:
     uses: ./.github/workflows/refresh-business-addresses.yml
     secrets: inherit

@@ -59,3 +59,9 @@ export function fieldValue(sourceCode, label, value, lang = 'bg') {
   }
   return typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value ?? '');
 }
+
+/** "7 private persons": how many clients a permit names beside its companies. */
+export function privateClients(clients, lang) {
+  if (clients?.count) return lang === 'bg' ? `${clients.count} ${clients.count === 1 ? 'частно лице' : 'частни лица'}` : `${clients.count} private ${clients.count === 1 ? 'person' : 'persons'}`;
+  return clients?.withheld ? (lang === 'bg' ? 'Частно лице' : 'Private person') : null;
+}

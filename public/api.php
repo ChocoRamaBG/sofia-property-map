@@ -1579,6 +1579,7 @@ function registry_plot_sources(string $id, array $registry): array {
             'snapshot_date' => array_key_exists('snapshot_date', $document) ? $document['snapshot_date'] : document_snapshot_date($document['snapshot_file'] ?? null, $fallback),
             'issued_at' => $document['issued_at'] ?? null,
             'companies' => array_merge(development_investors($fields), development_supervisors($fields)),
+            'private_clients' => development_private_clients($fields),
             'facts' => document_facts($document['source_code'], $document['raw_fields']),
             'raw_fields' => $document['raw_fields'],
         ];

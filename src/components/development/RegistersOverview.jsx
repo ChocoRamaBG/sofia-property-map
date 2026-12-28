@@ -13,9 +13,17 @@ const NAMES = {
   exploitation_certificates_legacy: ['Акт 16 — архив', 'Act 16 — archive', 'Стар регистър на въведените в експлоатация строежи.', 'An older register of projects put into use.'],
 };
 const ORDER = Object.keys(NAMES);
+const PLANS = {
+  plans: ['Най-ранните знаци: поискани визи, искания за нов план (ПУП) и планове в процедура.', 'The earliest signs: requested visas, requests for a new plan and plans in procedure.'],
+  orders: ['Заповеди, с които се разрешава, одобрява, изменя или отказва план.', 'Orders that allow, approve, amend or refuse a plan.'],
+  change: ['Например ателие в жилище или магазин в офис.', 'For example a studio into a home or a shop into an office.'],
+  reports: ['Проекти, които се внасят за решение от общинския съвет.', 'Projects submitted for a decision by the municipal council.'],
+  control: ['Заповеди за премахване, спиране или обезопасяване на строежи. Глобите не се показват.', 'Orders to remove, stop or secure structures. Fines are not shown.'],
+  expropriation: ['Имоти, които планът предвижда за улици, паркове, училища и други общински нужди.', 'Plots that the plan intends for streets, parks, schools and other public needs.'],
+};
 
 /** What each published register contains, how complete it is and how to open it. */
-export default function RegistersOverview({ onShow }) {
+export default function RegistersOverview({ onShow, onShowPlans }) {
   const { lang, pick } = useI18n();
   const [state, setState] = useState({ meta: null, error: false });
   useEffect(() => {
@@ -47,6 +55,19 @@ export default function RegistersOverview({ onShow }) {
         <div className="registers-actions"><button type="button" onClick={() => onShow(row.code)}>{pick('Виж документите', 'See the documents')}<ArrowRight size={15} aria-hidden="true" /></button>{source && <a href={source.source_url} target="_blank" rel="noreferrer">{pick('Официален регистър', 'Official register')}<ExternalLink size={13} aria-hidden="true" /></a>}</div>
       </article>;
     })}</div>
+    {state.meta.planning?.available && <>
+      <h2 className="registers-subtitle">{pick('Планове, решения и ограничения', 'Plans, decisions and restrictions')}</h2>
+      <div className="registers-grid">{state.meta.planning.registers.map((row) => <article key={row.code} style={{ '--register-color': '#5a6fb0' }}>
+        <h2>{pick(row.label_bg, row.label_en)}</h2>
+        <p>{pick(...PLANS[row.code])}</p>
+        <dl className="registers-numbers">
+          <div><dt>{pick('Записи', 'Records')}</dt><dd>{displayCount(row.records, lang)}</dd></div>
+          <div><dt>{pick('Имоти', 'Plots')}</dt><dd>{displayCount(row.plots, lang)}</dd></div>
+          <div><dt>{pick('Период', 'Period')}</dt><dd>{row.date_max ? `${row.date_min.slice(0, 4)} – ${displayDate(row.date_max, lang)}` : pick('Не е посочен', 'Not stated')}</dd></div>
+        </dl>
+        <div className="registers-actions">{row.code !== 'expropriation' && <button type="button" onClick={() => onShowPlans(row.code)}>{pick('Виж записите', 'See the records')}<ArrowRight size={15} aria-hidden="true" /></button>}<a href={row.source_url} target="_blank" rel="noreferrer">{pick('Официален регистър', 'Official register')}<ExternalLink size={13} aria-hidden="true" /></a></div>
+      </article>)}</div>
+    </>}
     {missing.map((code) => <p className="registers-message" key={code}>{pick(`${NAMES[code][0]}: ${CITY.bg} не публикува такъв регистър.`, `${NAMES[code][1]}: ${CITY.en} does not publish this register.`)}</p>)}
   </div>;
 }

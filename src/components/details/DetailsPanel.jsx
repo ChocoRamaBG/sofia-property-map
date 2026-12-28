@@ -197,9 +197,9 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
           <PlotAddress cadastre={currentData?.cadastre} sources={sources} plot={plot} />
           <PlanningLimits records={currentData?.planning} />
           <PlotSummary cadastre={currentData?.cadastre} sources={sources} onOpenSource={goToSource} />
+          {sources.length > 0 && <DocumentCompanies sources={sources} onFindCompany={onFindCompany} onOpenSource={goToSource} />}
           {myPlotButton}
           <PlanningRecords key={key} records={currentData?.planning} />
-          {sources.length > 0 && <DocumentCompanies sources={sources} onFindCompany={onFindCompany} />}
           <div className="record-summary"><h3>{t('panel.allAvailableRecords')}</h3><span>{t('panel.recordsCount', { n: count })}</span></div>
           {count > 0 && <p className="record-versions-note">{t('panel.recordVersions')}</p>}
           {sources.length === 0 && <div className="no-records"><FileText size={25} /><p>{t('panel.noRecords')}</p><a href={CITY.registerUrl} target="_blank" rel="noreferrer">{t('panel.openSource')}<ArrowUpRight size={14} /></a></div>}

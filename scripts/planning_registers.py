@@ -277,7 +277,8 @@ def plan_records(rows: list[dict]) -> list[dict]:
         for item in str(row.get("Attachments") or "").split(";"):
             label, _, path = item.strip().partition("&")
             # The application form itself may name its author, unless redacted.
-            if path.startswith("esoft.portal/") and (("аявление" not in label) or "Redacted" in path):
+            letter = "аявление" in label or re.search(r"(?i)motiv|zaqv|zaiav|zayav|molba", path.rsplit("/", 1)[-1])
+            if path.startswith("esoft.portal/") and (not letter or "Redacted" in path):
                 files.append([squeeze(label)[:80], attachment(path)])
         result.append(record("plans", option, status or "Подробен устройствен план", n=head[1] if head else None, d=written_date(head[2]) if head else None,
                              x=None if head else without_people(name), s=squeeze(str(row.get("RegionTerrain") or "").split(":")[0])[:60],

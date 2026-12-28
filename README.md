@@ -38,6 +38,22 @@ A visitor can collect up to 100 plots per city. The list and its names stay in `
 
 After changing these rules run **Publish SofiaPermits website**, then **Rebuild register filters from published observations**.
 
+## Plans, applications, orders and restrictions (Sofia)
+
+`scripts/planning_registers.py` reads the public planning registers of nag.sofia.bg once a month (**Refresh Sofia planning registers**, also run by the monthly refresh): development plans and applications for visas and plans, planning orders, change-of-use permits, council reports, construction control orders and planned expropriations. It also keeps the official page of every permit, certificate and visa, so the plot panel links to the document itself.
+
+- Every register must return as many rows as it announces, otherwise nothing is prepared.
+- A record belongs to a plot only through a full cadastral identifier that it states. The identifier of a building or unit begins with that of its plot.
+- Names of people, fines and offence cases are not kept. Letters are linked only when the municipality marked them as redacted.
+- The plot panel always lists the client and the construction supervision. Sofia names the supervisor only in Act 16; Burgas and Pleven publish none. Private clients are counted, not named.
+- `scripts/deploy_planning_ftps.py` uploads new files under `/htdocs/private/planning-snapshots/<id>/`, checks each one and changes `planning-active.json` last. An unchanged snapshot is not uploaded again.
+- `public/planning-data.php` answers `action=planning` (a register as a list), adds `planning` and `document_links` to `action=plot`, and filters the map with `planning`, `planning_since` and `planning_without`.
+- After changing the option names run `python scripts/planning_registers.py --labels`.
+
+Other cities return `planning.available = false`; Burgas and Pleven publish no comparable registers with plot numbers.
+
+"Has a permit, lacks Act 16" compares documents: Act 16 hides a plot only when it is not older than the permit and, for a building permit, is for a building too.
+
 ## Map and search filters
 
 The filter panel is identical in every city: one row for each document type (any, has, lacks), with an issue period under a required type, then kind of project, land area and cadastral attributes. A register that a city does not publish stays visible as having no data. Rows combine with `match=all`; older links with `match=any`, `no_records`, a stated district or a shared date range still work. Plot details name only companies stated as client or construction supervisor (`companies` on each document), never natural persons.

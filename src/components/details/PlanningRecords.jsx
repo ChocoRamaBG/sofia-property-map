@@ -46,7 +46,7 @@ export default function PlanningRecords({ records }) {
   if (!records) return null;
   const rows = records.filter((record) => !isLimit(record.option));
   return <section className="planning-records" aria-labelledby="planning-records-title">
-    <h3 id="planning-records-title"><MapIcon size={16} aria-hidden="true" />{pick('Планове и заявления', 'Plans and applications')}{rows.length > 0 && <span>{rows.length}</span>}</h3>
+    <h3 id="planning-records-title"><MapIcon size={16} aria-hidden="true" />{pick('Планове, заявления и решения', 'Plans, applications and decisions')}{rows.length > 0 && <span>{rows.length}</span>}</h3>
     {rows.length ? (all ? rows : rows.slice(0, FIRST)).map((record, index) => <PlanningRecord key={index} record={record} />) : <p>{pick('Няма публикувани планове, заявления или заповеди за точния номер на имота.', 'No plans, applications or orders are published for this exact plot number.')}</p>}
     {rows.length > FIRST && <button type="button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? pick('Покажи по-малко', 'Show fewer') : pick(`Покажи всички ${rows.length}`, `Show all ${rows.length}`)}<ChevronDown size={15} aria-hidden="true" /></button>}
   </section>;

@@ -12,7 +12,7 @@ def cell(text="", *links):
 
 PLAN = {"Id": 2893, "Name": "САГ26-ГР00-2746/21.12.2026 г. - Заявление за разрешаване изработването на ПУП - дата на публикуване 23.12.2026г.", "OfficeName": None,
         "RegionTerrain": 'Овча купел: "КВ. "ГОРНА БАНЯ", кв. 102, Идентификатор KKKP 68134.4332.776', "Status": "Заявление за разрешаване изработването на ПУП",
-        "Attachments": "Скица – предложение&esoft.portal/A/SKICA.pdf; Заявление&esoft.portal/A/ZAQVLENIE.pdf; Заявление&esoft.portal/A/ZAQVLENIE_Redacted.pdf"}
+        "Attachments": "Скица – предложение&esoft.portal/A/SKICA.pdf; Скица – предложение&esoft.portal/A/MOTIVIRANO PREDLOJENIE.pdf; Заявление&esoft.portal/A/ZAQVLENIE.pdf; Заявление&esoft.portal/A/ZAQVLENIE_Redacted.pdf"}
 CHANGE = {"Number": "318/03.12.2026", "Hash": "abc=", "DocumentTypeName": "Разрешение за промяна на предназначението", "TakeEffect": {"DateTime": "/Date(1797544800000)/"}, "Issuer": "Началник отдел КС",
           "Employer": 'ИМЕ ФАМИЛИЯ, "ПРИМЕР" ООД', "Object": "АТЕЛИЕ 3", "Region": "Лозенец", "Scope": 'Местност: "ЛОЗЕНЕЦ ІІІ ЧАСТ", Квартал по регулация: 126, УПИ: III-449, Идентификатор КККР (сграда/СОС): 68134.902.449.1.10'}
 CONTROL = {"RegNumber": "САГ26-РА30-7", "Hash": "x=", "RegDate": {"DateTime": "/Date(1787691600000)/"}, "Type": "Заповед", "Issuer": "Кмет", "Sanction": "Премахване на строеж", "ObjectType": "Сграда",

@@ -181,6 +181,32 @@ function development_supervisors(array $fields): array {
     return development_entities($fields, DEVELOPMENT_SUPERVISOR_FIELDS);
 }
 
+/**
+ * How many private persons a permit names as its clients. The names stay in the
+ * official document; without the number a company would look like the only client.
+ * "withheld" means that the published text already hides them, so nobody can count.
+ */
+function development_private_clients(array $fields): array {
+    $people = [];
+    $withheld = false;
+    foreach (DEVELOPMENT_INVESTOR_FIELDS as $field => $label) {
+        $text = development_field($fields, [$field], 3000);
+        if ($text === null) continue;
+        foreach (preg_split('/[,;\n]+/u', $text) as $segment) {
+            $segment = trim(preg_replace('/^\s*[0-9]{1,2}\s*[.)]\s*/u', '', $segment));
+            if (mb_stripos($segment, 'физическо лице') !== false || mb_stripos($segment, '[скрит') !== false) { $withheld = true; continue; }
+            if (preg_match('/["„“«»0-9]/u', $segment)) continue;
+            if (preg_match('/(?<!\p{L})(?:ЕООД|ООД|ЕАД|АД|АДСИЦ|КД|КДА|СД|ДЗЗД|ЕТ|СО|общин\p{L}*|район\p{L}*|министерств\p{L}*|агенци\p{L}*|дирекци\p{L}*|фонд\p{L}*|собственост|етажн\p{L}*|сдружение|читалище|университет|институт|училище|гимназия|болница|посолство|църк\p{L}*|храм|епархия|митрополия|енория|банка|кооперация|съюз|клуб|дружество|компания|предприятие|град|столичн\p{L}*|държавн\p{L}*|националн\p{L}*|българск\p{L}*)(?!\p{L})/iu', $segment)) continue;
+            $segment = preg_replace('/\s*[-–]\s*/u', '-', $segment);
+            // Two to four name parts, joined with "и" when a row lists a couple.
+            foreach (preg_split('/\s+и\s+/ui', $segment) as $name) {
+                if (preg_match('/^\p{Lu}[\p{L}\'’-]*\.?(?:\s*\p{Lu}[\p{L}\'’-]*\.?){1,3}$/u', trim($name))) $people[development_normalize($name)] = true;
+            }
+        }
+    }
+    return ['count' => count($people), 'withheld' => $withheld];
+}
+
 /** Only companies and public organizations; a person's name is never returned. */
 function development_entities(array $fields, array $roles): array {
     $entities = [];
@@ -350,7 +376,7 @@ function development_response(PDO $pdo, ?array $registry, array $params): array 
             'description' => development_field($fields, ['обект', 'строеж/обект', 'строеж / обект', 'object', 'construction / object']),
             'effective_at' => development_field($fields, ['влязло в сила на', 'влязъл в сила на', 'влязло в сила'], 40), 'issuer' => development_field($fields, ['издател', 'issuer'], 200),
             'basis' => development_field($fields, ['основание'], 300), 'facts' => document_facts($document['source_code'], $document['raw_fields']),
-            'investors' => development_investors($fields), 'supervisors' => development_supervisors($fields), 'cadastral_ids' => $ids,
+            'investors' => development_investors($fields), 'private_clients' => development_private_clients($fields), 'supervisors' => development_supervisors($fields), 'cadastral_ids' => $ids,
             'cadastral_id_count' => count($document['cadastral_ids']), 'cadastral_ids_truncated' => count($ids) !== count($document['cadastral_ids']), 'plots' => []];
     }
     unset($groups);
