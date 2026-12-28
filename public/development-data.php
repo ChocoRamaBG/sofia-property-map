@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . '/project-scale.php';
+require_once __DIR__ . '/document-facts.php';
 
 // Loaded by the read-only API after its registry and database validation.
 // Keep this module free of filesystem writes, contacts and ownership inference.
@@ -95,13 +95,21 @@ function development_params(): array {
     if (!in_array($investor, ['any', 'known'], true)) throw new InvalidArgumentException('Invalid published contracting-authority filter.');
     $scale = optional_filter_string('scale', 10);
     if ($scale !== null && !isset(PROJECT_SCALE_BITS[$scale])) throw new InvalidArgumentException('Invalid project scale filter.');
+    $facts = fact_params();
+    $known = [];
+    foreach (DOCUMENT_FACT_GROUPS as $group) foreach ($group['options'] as $option) $known[$option['key']] = $group['key'];
+    $factGroups = [];
+    foreach ($facts as $fact) {
+        if (!isset($known[$fact])) throw new InvalidArgumentException('Unknown document fact filter.');
+        $factGroups[$known[$fact]][] = $fact;
+    }
     $savedIds = development_saved_ids();
     $district = optional_filter_string('district', 200);
     $query = optional_filter_string('q', 120);
     foreach ([$district, $query] as $value) if ($value !== null && !preg_match('//u', $value)) throw new InvalidArgumentException('Development text filters must use UTF-8.');
     return ['types' => $types, 'year' => $year ?: null, 'date_from' => $dates['from'], 'date_to' => $dates['to'],
         'district' => $district === null ? null : development_normalize($district), 'investor' => $investor,
-        'q' => $query, 'period' => $period, 'scale' => $scale,
+        'q' => $query, 'period' => $period, 'scale' => $scale, 'facts' => $facts, 'fact_groups' => array_values($factGroups),
         'saved_ids' => $savedIds,
         'offset' => development_integer_param('offset', 0, 0, 2000), 'limit' => development_integer_param('limit', 20, 1, 50)];
 }
@@ -227,6 +235,10 @@ function development_matches(array $document, array $fields, ?string $district, 
         $description = development_field($fields, ['обект', 'строеж/обект', 'строеж / обект', 'object', 'construction / object']);
         if ($description === null || (project_scale($description) & PROJECT_SCALE_BITS[$params['scale']]) === 0) return false;
     }
+    if (($params['fact_groups'] ?? []) !== []) {
+        $keys = document_facts($document['source_code'], $document['raw_fields'])['keys'];
+        foreach ($params['fact_groups'] as $options) if (array_intersect($options, $keys) === []) return false;
+    }
     return true;
 }
 
@@ -337,6 +349,8 @@ function development_response(PDO $pdo, ?array $registry, array $params): array 
             'observation_count' => $group[6], 'district' => $district,
             'address' => development_field($fields, ['адрес', 'address', 'местоположение', 'обхват', 'обхват и идентификатори', 'scope and identifiers', 'scope', 'location'], 1000),
             'description' => development_field($fields, ['обект', 'строеж/обект', 'строеж / обект', 'object', 'construction / object']),
+            'effective_at' => development_field($fields, ['влязло в сила на', 'влязъл в сила на', 'влязло в сила'], 40), 'issuer' => development_field($fields, ['издател', 'issuer'], 200),
+            'basis' => development_field($fields, ['основание'], 300), 'facts' => document_facts($document['source_code'], $document['raw_fields']),
             'investors' => development_investors($fields), 'supervisors' => development_supervisors($fields), 'cadastral_ids' => $ids,
             'cadastral_id_count' => count($document['cadastral_ids']), 'cadastral_ids_truncated' => count($ids) !== count($document['cadastral_ids']), 'plots' => []];
     }

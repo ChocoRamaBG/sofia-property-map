@@ -148,6 +148,23 @@ class BurgasApiTests(unittest.TestCase):
             self.assertEqual(self.request(action='development', type='building_permits', scale=scale)['totals']['documents'], 2)
         self.assertIn('error', self.viewport(**permits, scale='huge'))
 
+    def test_stated_document_facts(self):
+        options = self.request(action='meta')['filter_options']
+        self.assertEqual({row['code'] for row in options['registers']}, {'building_permits', 'exploitation_certificates'})
+        counts = {option['key']: option['document_count'] for group in options['fact_groups'] for option in group['options']}
+        self.assertGreater(counts['work-new'], 0)
+        permits = dict(record_types='building_permits')
+        total = self.viewport(**permits)['total']
+        kinds = [self.viewport(**permits, facts=key)['total'] for key in counts if key.startswith('work-')]
+        self.assertGreater(max(kinds), 0)
+        self.assertLess(max(kinds), total)
+        self.assertLessEqual(self.viewport(**permits, facts='work-new,work-network')['total'], total)
+        self.assertEqual(self.viewport(**permits, facts='basis-plan')['total'], 0)  # Permits state no visa basis.
+        found = self.request(action='development', type='building_permits', facts='work-new')['items']
+        self.assertTrue(found and all('work-new' in item['facts']['keys'] for item in found))
+        for wrong in ('work-unknown', 'Work', 'work-new;'):
+            self.assertIn('error', self.viewport(**permits, facts=wrong))
+
     def test_earlier_snapshots_without_project_size_stay_readable(self):
         import build_registry_snapshot as builder
         from unittest.mock import patch

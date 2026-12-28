@@ -30,6 +30,14 @@ A visitor can collect up to 100 plots per city. The list and its names stay in `
 
 `scale=whole` keeps documents for complete buildings (new buildings, added floors, extensions, whole-building conversion or renovation); `scale=large` also leaves out single-family houses and villas. `scripts/project_scale.py` reads the stated description, because registers rarely state a size: the first thing named is the subject, so a cable to a building is not a building. Edit only that file, add real examples to `scripts/test_project_scale.py`, run `scripts/generate_project_scale_php.py`, then run **Publish SofiaPermits website** followed by **Rebuild register filters from published observations**.
 
+## Facts stated by the registers
+
+`scripts/document_facts.py` reads only what a document states: type of work, kind of building, floor area, floors, category, client type (never a person's name), entry into force and the legal basis of a visa. It is the only place to edit these rules. `scripts/generate_document_facts_php.py` writes the same rules to `public/document-facts.php` and the labels to `src/lib/documentFacts.json`; `scripts/test_document_facts.py` checks that all three agree. Append new options at the end of their group and rebuild every index afterwards, because the option order decides the stored bits.
+
+`facts=work-new,work-extension,floors-3` accepts any option of one group and requires every group, in the same document. A document that does not state a fact is left out. The registry filter index (version 3) also holds `registers`: how many records each register has, their period and which fields they state, shown under **Строителни документи → Регистри**.
+
+After changing these rules run **Publish SofiaPermits website**, then **Rebuild register filters from published observations**.
+
 ## Map and search filters
 
 The filter panel is identical in every city: one row for each document type (any, has, lacks), with an issue period under a required type, then kind of project, land area and cadastral attributes. A register that a city does not publish stays visible as having no data. Rows combine with `match=all`; older links with `match=any`, `no_records`, a stated district or a shared date range still work. Plot details name only companies stated as client or construction supervisor (`companies` on each document), never natural persons.
@@ -80,7 +88,7 @@ MySQL stores the coordinate points and original imported records. The API prefer
 
 The snapshot retains all 335 unique records from the three initial workbooks, plus 2,652 legacy certificate rows with exact parcel IDs. Legacy rows without exact identifiers remain in the supplied workbook. Bootstrap output is about 3 MB and remains supported as a single file. Monthly publication uses version 2 so accumulated observations do not need to fit in one hosted file.
 
-Version-2 snapshots have a manifest of at most 256 KiB, a parcel lookup index of at most 8 MiB, and JSONL document shards of at most 1 MiB each. Their maximum document count is 100,000. Local reconstruction and total published files have a 128 MiB limit; the larger reconstructed local file is never uploaded to the host. Reaching any index, shard, manifest, document-count or processing limit stops publication and preserves the currently hosted snapshot. Capacity depends on record size and the number of exact parcel links, as well as document count. The PHP reader releases decoded index entries as it builds compact internal lookups to reduce memory use.
+Version-2 snapshots have a manifest of at most 256 KiB, a parcel lookup index of at most 9.5 MB (the host refuses files over 10 MB), and JSONL document shards of at most 1 MiB each. Their maximum document count is 100,000. Local reconstruction and total published files have a 128 MiB limit; the larger reconstructed local file is never uploaded to the host. Reaching any index, shard, manifest, document-count or processing limit stops publication and preserves the currently hosted snapshot. Capacity depends on record size and the number of exact parcel links, as well as document count. The PHP reader releases decoded index entries as it builds compact internal lookups to reduce memory use.
 
 To add supplied historical workbooks to an existing hosted snapshot, fetch it first and keep the fetch metadata sidecar. Run the local archive importer from the website directory:
 

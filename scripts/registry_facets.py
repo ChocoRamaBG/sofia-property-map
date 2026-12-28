@@ -11,6 +11,7 @@ import re
 from collections import Counter
 from datetime import date
 
+from document_facts import BITS, FACT_MASK, GROUPS, fact_bits, shown
 from project_scale import LARGE, WHOLE, project_scale
 
 REFERENCE_FORMAT = "tuple-v2-facets"
@@ -31,14 +32,33 @@ DESCRIPTION_TAGS = (
      "pattern": r"гараж|паркинг"},
 )
 DESCRIPTION_MASK = 31
-# Version 2 adds how big the described project is. Published version-1 snapshots
+# Version 2 adds how big the described project is; version 3 adds the facts in
+# document_facts.py and what each register states. Published earlier snapshots
 # stay valid and are checked against the rules they were built with.
-FACETS_VERSION = 2
+FACETS_VERSION = 3
 PROJECT_SCALES = (
     {"key": "whole", "label_bg": "Цяла сграда", "label_en": "Whole building", "bit": WHOLE},
     {"key": "large", "label_bg": "Голяма сграда", "label_en": "Large building", "bit": LARGE},
 )
 SCALE_MASK = WHOLE | LARGE
+
+FACT_GROUPS = [{"key": group["key"], "label_bg": group["bg"], "label_en": group["en"], "sources": list(group["sources"]),
+                "options": [{"key": item["key"], "label_bg": item["bg"], "label_en": item["en"], "bit": BITS[item["key"]]} for item in shown(group)]} for group in GROUPS]
+# What a register states about its documents, under one name for each meaning.
+REGISTER_FIELDS = (
+    ("number", "Номер на документа", "Document number", ("№", "номер", "удостоверение", "разрешение за строеж", "виза")),
+    ("effective", "Дата на влизане в сила", "Date of entry into force", ("влязло в сила на", "влязъл в сила на", "влязло в сила", "дата на влязъл в сила")),
+    ("issuer", "Издател", "Issuer", ("издател", "issuer")),
+    ("client", "Възложител", "Client", ("възложител", "инвеститор")),
+    ("supervisor", "Строителен надзор", "Construction supervisor", ("надзор", "строителен надзор")),
+    ("object", "Описание на строежа", "Project description", ("обект", "строеж/обект", "строеж / обект")),
+    ("category", "Категория на строежа", "Construction category", ("категория на строежа",)),
+    ("area", "Площ на сградата", "Building area", ("зп, рзп", "зп, кв.м", "рзп, кв.м")),
+    ("homes", "Брой жилища и паркоместа", "Homes and parking spaces", ("жилища и паркоместа",)),
+    ("basis", "Правно основание", "Legal basis", ("основание",)),
+    ("district", "Район", "District", ("район", "district")),
+    ("location", "Местоположение и УПИ", "Location and plot", ("местоположение", "обхват", "обхват и идентификатори", "адрес")),
+)
 
 DISTRICT_FIELDS = {"район", "district"}
 ADDRESS_FIELDS = {"адрес", "address"}
@@ -87,6 +107,8 @@ def observation_facets(document: dict, version: int = FACETS_VERSION) -> tuple[s
     if version >= 2:
         for text in objects:
             tag_mask |= project_scale(text)
+    if version >= 3:
+        tag_mask |= fact_bits(document["source_code"], document["raw_fields"])
     # Never use capture/import dates or effective dates as a document issue date.
     return normalized_key(district) if district else None, district, document.get("issued_at"), int(address), tag_mask, bool(objects)
 
@@ -99,6 +121,7 @@ def build_filter_facets(documents: list[dict], version: int = FACETS_VERSION) ->
     district_counts = Counter()
     tag_counts = Counter()
     scale_counts = Counter()
+    fact_counts = Counter()
     dates = []
     coverage = {"district_document_count": 0, "dated_document_count": 0, "address_document_count": 0,
                 "description_document_count": 0, "total_document_count": len(ordered)}
@@ -120,6 +143,9 @@ def build_filter_facets(documents: list[dict], version: int = FACETS_VERSION) ->
         for scale in PROJECT_SCALES:
             if tags & scale["bit"]:
                 scale_counts[scale["key"]] += 1
+        if version >= 3:
+            for name, bit in BITS.items():
+                fact_counts[name] += bool(tags & bit)
     districts = [{"key": key, "label": district_labels[key], "document_count": district_counts[key]} for key in sorted(district_labels)]
     district_positions = {row["key"]: position for position, row in enumerate(districts)}
     values = []
@@ -140,8 +166,29 @@ def build_filter_facets(documents: list[dict], version: int = FACETS_VERSION) ->
               "description_tags": [{key: tag[key] for key in ("key", "label_bg", "label_en", "bit")} | {"document_count": tag_counts[tag["key"]]} for tag in DESCRIPTION_TAGS]}
     if version >= 2:
         facets["project_scales"] = [scale | {"document_count": scale_counts[scale["key"]]} for scale in PROJECT_SCALES]
+    if version >= 3:
+        facets["fact_groups"] = [group | {"options": [option | {"document_count": fact_counts[option["key"]]} for option in group["options"]]} for group in FACT_GROUPS]
+        facets["registers"] = register_statistics(ordered)
     validate_filter_facets(facets)
     return facets, refs
+
+
+def register_statistics(documents: list[dict]) -> list[dict]:
+    """Count what every register states, without interpreting any value."""
+    rows = {}
+    for document in documents:
+        row = rows.setdefault(document["source_code"], {"documents": 0, "linked": 0, "dates": [], "fields": Counter()})
+        row["documents"] += 1
+        row["linked"] += bool(document["cadastral_ids"])
+        if document.get("issued_at"):
+            row["dates"].append(document["issued_at"])
+        stated = {normalized_key(field) for field, value in document["raw_fields"].items() if (stated_text(value) if isinstance(value, str) else value is not None)}
+        for key, _, _, names in REGISTER_FIELDS:
+            row["fields"][key] += any(name in stated for name in names)
+    return [{"code": code, "documents": row["documents"], "linked": row["linked"], "dated": len(row["dates"]),
+             "date_min": min(row["dates"], default=None), "date_max": max(row["dates"], default=None),
+             "fields": [{"key": key, "label_bg": bg, "label_en": en, "document_count": row["fields"][key]} for key, bg, en, _ in REGISTER_FIELDS if row["fields"][key]]}
+            for code, row in sorted(rows.items())]
 
 
 def valid_date(value) -> bool:
@@ -162,9 +209,9 @@ def valid_count(value) -> bool:
 
 def validate_filter_facets(facets) -> None:
     """Reject malformed or unbounded filter metadata before processing refs."""
-    if not isinstance(facets, dict) or type(facets.get("version")) is not int or facets["version"] not in (1, FACETS_VERSION):
+    if not isinstance(facets, dict) or type(facets.get("version")) is not int or not 1 <= facets["version"] <= FACETS_VERSION:
         raise ValueError("Unsupported compact registry filter contract")
-    mask = DESCRIPTION_MASK | (SCALE_MASK if facets["version"] >= 2 else 0)
+    mask = DESCRIPTION_MASK | (SCALE_MASK if facets["version"] >= 2 else 0) | (FACT_MASK if facets["version"] >= 3 else 0)
     districts = facets.get("districts")
     values = facets.get("values")
     if not isinstance(districts, list) or len(districts) > MAX_DISTRICTS or not isinstance(values, list) or len(values) > MAX_FACET_VALUES:
@@ -201,3 +248,18 @@ def validate_filter_facets(facets) -> None:
             not isinstance(scale, dict) or {key: scale.get(key) for key in expected} != expected or not valid_count(scale.get("document_count"))
             for expected, scale in zip(PROJECT_SCALES, scales)):
         raise ValueError("Compact project scale metadata is invalid")
+    if facets["version"] < 3:
+        if "fact_groups" in facets or "registers" in facets:
+            raise ValueError("Document facts require the third filter version")
+        return
+    groups = facets.get("fact_groups")
+    if not isinstance(groups, list) or [{**group, "options": [{key: value for key, value in option.items() if key != "document_count"} for option in group["options"]]} for group in groups] != FACT_GROUPS \
+            or not all(valid_count(option.get("document_count")) for group in groups for option in group["options"]):
+        raise ValueError("Compact document fact metadata is invalid")
+    registers = facets.get("registers")
+    if not isinstance(registers, list) or len(registers) > 12 or not all(
+            isinstance(row, dict) and set(row) == {"code", "documents", "linked", "dated", "date_min", "date_max", "fields"} and isinstance(row["code"], str)
+            and all(valid_count(row[key]) for key in ("documents", "linked", "dated")) and valid_date(row["date_min"]) and valid_date(row["date_max"])
+            and isinstance(row["fields"], list) and all(isinstance(field, dict) and set(field) == {"key", "label_bg", "label_en", "document_count"} and valid_count(field["document_count"]) for field in row["fields"])
+            for row in registers):
+        raise ValueError("Register statistics are invalid")

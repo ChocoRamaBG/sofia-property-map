@@ -1,0 +1,7 @@
+.document-facts { margin-top: 10px; font-size: 12px; line-height: 1.5; }
+.document-facts > ul { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.document-facts > ul > li { padding: 3px 9px; border-radius: 12px; background: #e9f2ed; color: #1f5a47; font-weight: 600; }
+.document-facts > dl { display: grid; gap: 3px; margin: 8px 0 0; }
+.document-facts > dl > div { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 8px; }
+.document-facts dt { color: #5d6f67; }
+.document-facts dd { margin: 0; color: #173b42; font-weight: 600; overflow-wrap: anywhere; }

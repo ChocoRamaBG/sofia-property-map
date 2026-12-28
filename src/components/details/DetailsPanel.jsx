@@ -8,6 +8,8 @@ import CadastralSummary from '@/components/details/CadastralSummary';
 import '@/components/map/MyPlots.css';
 import PlotSummary from './PlotSummary';
 import DocumentCompanies from './DocumentCompanies';
+import DocumentFacts from './DocumentFacts';
+import { withoutRepeats } from '@/lib/documentFacts';
 import DocumentTypeIcon from '@/components/DocumentTypeIcon';
 import RegisteredBusinesses from './RegisteredBusinesses';
 import ParcelCatalogueStatus from './ParcelCatalogueStatus';
@@ -93,6 +95,7 @@ function RegisterDocument({ source, document, lang, t, hideHeading = false }) {
       {document.issued_at && <span>{t('panel.issueDate', { date: displayDate(document.issued_at, lang) })}</span>}
       <span>{document.snapshot_date ? t('dataset.snapshot', { date: displayDate(document.snapshot_date, lang) }) : t('dataset.dateUnknown')}</span>
     </div>
+    <DocumentFacts facts={document.facts} />
     {entries.length ? <details className="document-fields-disclosure"><summary>{lang === 'bg' ? 'Всички полета от регистъра' : 'All register fields'} <span>{entries.length}</span><ChevronDown size={14} aria-hidden="true" /></summary><dl>{entries.map(([label, value]) => <div className="register-field" key={label}><dt>{fieldLabel(source.code, label, lang)}</dt><dd className={!hasValue(value) ? 'register-field-empty' : undefined}>{hasValue(value) ? documentFieldValue(source, label, value, lang) : t('panel.fieldEmpty')}</dd></div>)}</dl></details> : <p className="document-fields-empty">{t('panel.noFields')}</p>}
     <a className="document-source-link" href={source.source_url} target="_blank" rel="noreferrer">{t('panel.verifyRecord')}<ArrowUpRight size={13} /></a>
   </article>;
@@ -155,7 +158,7 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
   const plot = currentData?.plot || parcel;
   const sources = [...(currentData?.sources || [])].map((source) => ({
     ...source,
-    documents: [...(source.documents || [])].sort((a, b) =>
+    documents: withoutRepeats(source.documents || []).sort((a, b) =>
       String(b.issued_at || '').localeCompare(String(a.issued_at || ''))
       || String(b.snapshot_date || '').localeCompare(String(a.snapshot_date || ''))
       || String(a.record_key || '').localeCompare(String(b.record_key || ''), lang)),

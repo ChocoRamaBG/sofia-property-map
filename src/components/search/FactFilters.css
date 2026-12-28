@@ -1,0 +1,14 @@
+.fact-filters fieldset { min-width: 0; margin-inline: 0; padding-inline: 0; border-inline: 0; border-bottom: 0; }
+.fact-filters legend { float: left; width: 100%; margin-bottom: 9px; font-size: 14px; font-weight: 650; color: #173b42; }
+.fact-group { padding: 0 0 16px; border: 0; }
+.fact-group > legend { font-size: 13px; }
+.fact-options { clear: both; display: flex; flex-wrap: wrap; gap: 6px; }
+.fact-options > label { position: relative; max-width: 100%; cursor: pointer; }
+.fact-options input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.fact-options span { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 5px 11px; border: 1px solid #d5e0da; border-radius: 18px; background: #fff; font-size: 12px; font-weight: 600; line-height: 1.35; color: #36574c; }
+.fact-options small { font-size: 11px; font-weight: 500; color: #5d6f67; }
+.fact-options label:hover span { border-color: #8fb3a3; }
+.fact-options input:checked + span { border-color: #1c6b54; background: #1c6b54; color: #fff; }
+.fact-options input:checked + span small { color: #dcefe6; }
+.fact-options input:focus-visible + span { outline: 2px solid #287d68; outline-offset: 2px; }
+@media (max-width: 767px) { .fact-options span { min-height: 42px; } }
