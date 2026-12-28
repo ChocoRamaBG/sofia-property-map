@@ -11,6 +11,8 @@ import re
 from collections import Counter
 from datetime import date
 
+from project_scale import LARGE, WHOLE, project_scale
+
 REFERENCE_FORMAT = "tuple-v2-facets"
 MAX_FACET_VALUES = 100000
 MAX_DISTRICTS = 2000
@@ -29,6 +31,14 @@ DESCRIPTION_TAGS = (
      "pattern": r"гараж|паркинг"},
 )
 DESCRIPTION_MASK = 31
+# Version 2 adds how big the described project is. Published version-1 snapshots
+# stay valid and are checked against the rules they were built with.
+FACETS_VERSION = 2
+PROJECT_SCALES = (
+    {"key": "whole", "label_bg": "Цяла сграда", "label_en": "Whole building", "bit": WHOLE},
+    {"key": "large", "label_bg": "Голяма сграда", "label_en": "Large building", "bit": LARGE},
+)
+SCALE_MASK = WHOLE | LARGE
 
 DISTRICT_FIELDS = {"район", "district"}
 ADDRESS_FIELDS = {"адрес", "address"}
@@ -52,7 +62,7 @@ def stated_text(value) -> str:
     return "" if text.casefold() in ("", "-", "—", "–", "n/a", "null", "няма") else text
 
 
-def observation_facets(document: dict) -> tuple[str | None, str | None, str | None, int, int, bool]:
+def observation_facets(document: dict, version: int = FACETS_VERSION) -> tuple[str | None, str | None, str | None, int, int, bool]:
     """Return district key/label, issue date, address bit, tags and object coverage."""
     district = None
     address = False
@@ -74,17 +84,21 @@ def observation_facets(document: dict) -> tuple[str | None, str | None, str | No
             objects.append(text)
     object_text = "\n".join(objects).casefold()
     tag_mask = sum(tag["bit"] for tag in DESCRIPTION_TAGS if re.search(tag["pattern"], object_text))
+    if version >= 2:
+        for text in objects:
+            tag_mask |= project_scale(text)
     # Never use capture/import dates or effective dates as a document issue date.
     return normalized_key(district) if district else None, district, document.get("issued_at"), int(address), tag_mask, bool(objects)
 
 
-def build_filter_facets(documents: list[dict]) -> tuple[dict, dict[tuple[str, str], int]]:
+def build_filter_facets(documents: list[dict], version: int = FACETS_VERSION) -> tuple[dict, dict[tuple[str, str], int]]:
     """Deduplicate per-observation tuples; parcel refs store one dictionary index."""
     ordered = sorted(documents, key=lambda item: (item["source_code"], item["document_hash"]))
-    observations = [(document, observation_facets(document)) for document in ordered]
+    observations = [(document, observation_facets(document, version)) for document in ordered]
     district_labels = {}
     district_counts = Counter()
     tag_counts = Counter()
+    scale_counts = Counter()
     dates = []
     coverage = {"district_document_count": 0, "dated_document_count": 0, "address_document_count": 0,
                 "description_document_count": 0, "total_document_count": len(ordered)}
@@ -103,6 +117,9 @@ def build_filter_facets(documents: list[dict]) -> tuple[dict, dict[tuple[str, st
         for tag in DESCRIPTION_TAGS:
             if tags & tag["bit"]:
                 tag_counts[tag["key"]] += 1
+        for scale in PROJECT_SCALES:
+            if tags & scale["bit"]:
+                scale_counts[scale["key"]] += 1
     districts = [{"key": key, "label": district_labels[key], "document_count": district_counts[key]} for key in sorted(district_labels)]
     district_positions = {row["key"]: position for position, row in enumerate(districts)}
     values = []
@@ -117,10 +134,12 @@ def build_filter_facets(documents: list[dict]) -> tuple[dict, dict[tuple[str, st
         if identity in refs:
             raise ValueError("Repeated source/document identity while preparing filters")
         refs[identity] = positions[value]
-    facets = {"version": 1, "districts": districts, "values": values,
+    facets = {"version": version, "districts": districts, "values": values,
               "date_min": min(dates) if dates else None, "date_max": max(dates) if dates else None,
               "address_document_count": coverage["address_document_count"], "coverage": coverage,
               "description_tags": [{key: tag[key] for key in ("key", "label_bg", "label_en", "bit")} | {"document_count": tag_counts[tag["key"]]} for tag in DESCRIPTION_TAGS]}
+    if version >= 2:
+        facets["project_scales"] = [scale | {"document_count": scale_counts[scale["key"]]} for scale in PROJECT_SCALES]
     validate_filter_facets(facets)
     return facets, refs
 
@@ -143,8 +162,9 @@ def valid_count(value) -> bool:
 
 def validate_filter_facets(facets) -> None:
     """Reject malformed or unbounded filter metadata before processing refs."""
-    if not isinstance(facets, dict) or type(facets.get("version")) is not int or facets["version"] != 1:
+    if not isinstance(facets, dict) or type(facets.get("version")) is not int or facets["version"] not in (1, FACETS_VERSION):
         raise ValueError("Unsupported compact registry filter contract")
+    mask = DESCRIPTION_MASK | (SCALE_MASK if facets["version"] >= 2 else 0)
     districts = facets.get("districts")
     values = facets.get("values")
     if not isinstance(districts, list) or len(districts) > MAX_DISTRICTS or not isinstance(values, list) or len(values) > MAX_FACET_VALUES:
@@ -156,7 +176,7 @@ def validate_filter_facets(facets) -> None:
         seen.add(district["key"])
     seen_values = set()
     for value in values:
-        if not isinstance(value, list) or len(value) != 4 or (value[0] is not None and (type(value[0]) is not int or not 0 <= value[0] < len(districts))) or not valid_date(value[1]) or type(value[2]) is not int or value[2] not in (0, 1) or type(value[3]) is not int or not 0 <= value[3] <= DESCRIPTION_MASK:
+        if not isinstance(value, list) or len(value) != 4 or (value[0] is not None and (type(value[0]) is not int or not 0 <= value[0] < len(districts))) or not valid_date(value[1]) or type(value[2]) is not int or value[2] not in (0, 1) or type(value[3]) is not int or not 0 <= value[3] <= mask or (value[3] & LARGE and not value[3] & WHOLE):
             raise ValueError("Malformed per-observation filter tuple")
         identity = tuple(value)
         if identity in seen_values:
@@ -173,3 +193,11 @@ def validate_filter_facets(facets) -> None:
     for expected, tag in zip(DESCRIPTION_TAGS, tags):
         if not isinstance(tag, dict) or any(tag.get(key) != expected[key] for key in ("key", "label_bg", "label_en", "bit")) or not valid_count(tag.get("document_count")) or tag["document_count"] > coverage["total_document_count"]:
             raise ValueError("Compact description tag metadata is invalid")
+    scales = facets.get("project_scales")
+    if facets["version"] == 1:
+        if "project_scales" in facets:
+            raise ValueError("Project scales require the second filter version")
+    elif not isinstance(scales, list) or len(scales) != len(PROJECT_SCALES) or any(
+            not isinstance(scale, dict) or {key: scale.get(key) for key in expected} != expected or not valid_count(scale.get("document_count"))
+            for expected, scale in zip(PROJECT_SCALES, scales)):
+        raise ValueError("Compact project scale metadata is invalid")

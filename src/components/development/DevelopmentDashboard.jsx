@@ -16,7 +16,7 @@ const SAVED_KEY = 'sofiapermits-development-saved-v1' + CITY_SUFFIX;
 // Prices, NSI and Registry Agency series are published for Sofia only.
 const VIEWS = ['documents', 'activity', ...(CITY.market ? ['market'] : [])];
 const TYPES = ['building_permits', 'projecting_visas', 'exploitation_certificates', 'exploitation_certificates_legacy'].filter((type) => CITY.registers.includes(type) || (isDefaultCity && type === 'exploitation_certificates_legacy'));
-const DEFAULT = { type: 'building_permits', year: '', date_from: '', date_to: '', district: '', investor: 'any', q: '', period: 'month' };
+const DEFAULT = { type: 'building_permits', year: '', date_from: '', date_to: '', district: '', investor: 'any', q: '', period: 'month', scale: 'large' };
 const COLORS = { ...REGISTER_COLORS, exploitation_certificates_legacy: '#477564' };
 const TYPE_TEXT = {
   building_permits: ['Разрешения за строеж', 'Building permits'],
@@ -231,7 +231,7 @@ export default function DevelopmentDashboard({ periodRequest, onOpenPlot, onOpen
     const controller = new AbortController();
     if (savedOnly && !saved.length) { setState((old) => ({ data: emptyShortlist(old.data), loading: false, error: false })); return () => controller.abort(); }
     setState((old) => ({ ...old, loading: true, error: false }));
-    developmentApi.activity({ ...filters, offset, limit: 12, saved_ids: savedIds }, controller.signal).then((data) => { if (!controller.signal.aborted) setState({ data, loading: false, error: false }); }).catch((error) => { if (!controller.signal.aborted && error.name !== 'AbortError') setState((old) => ({ ...old, loading: false, error: true })); });
+    developmentApi.activity({ ...filters, scale: savedIds ? '' : filters.scale, offset, limit: 12, saved_ids: savedIds }, controller.signal).then((data) => { if (!controller.signal.aborted) setState({ data, loading: false, error: false }); }).catch((error) => { if (!controller.signal.aborted && error.name !== 'AbortError') setState((old) => ({ ...old, loading: false, error: true })); });
     return () => controller.abort();
   }, [query]);
   useEffect(() => {
@@ -299,13 +299,13 @@ export default function DevelopmentDashboard({ periodRequest, onOpenPlot, onOpen
     setDraft({ ...draft, year: '', date_from: range?.[0] || '', date_to: range?.[1] || '' });
   }
   function removeFilter(key) { const next = { ...filters, [key]: DEFAULT[key] }; apply(next); }
-  function clear() { apply({ ...DEFAULT, type: 'all' }); setSavedOnly(false); }
+  function clear() { apply({ ...DEFAULT }); setSavedOnly(false); }
   const handledRequest = useRef(null);
   useEffect(() => {
     if (!periodRequest || handledRequest.current === periodRequest.id) return;
     handledRequest.current = periodRequest.id;
     setSavedOnly(false);
-    apply({ ...DEFAULT, type: periodRequest.type, date_from: periodRequest.date_from });
+    apply({ ...DEFAULT, type: periodRequest.type, date_from: periodRequest.date_from, scale: periodRequest.scale });
     selectView('documents');
   }, [periodRequest]);
   const data = state.data;
@@ -335,6 +335,7 @@ export default function DevelopmentDashboard({ periodRequest, onOpenPlot, onOpen
         <div className="development-primary-filters">
           <label className="development-primary-search"><span>{pick('Търси в документите', 'Search documents')}</span><div><Search size={16} /><input type="search" maxLength={120} value={draft.q} onChange={(event) => setDraft({ ...draft, q: event.target.value })} placeholder={pick('Фирма, номер, адрес или описание…', 'Company, number, address or description…')} /></div></label>
           <label><span>{pick('Година', 'Year')}</span><select value={draft.year} onChange={(event) => setDraft({ ...draft, year: event.target.value, date_from: '', date_to: '' })}><option value="">{pick('Всички години', 'All years')}</option>{(facets.years || []).map((entry) => <option key={entry.year} value={entry.year}>{entry.year} · {number(entry.count, lang)}</option>)}</select></label>
+          <label><span>{pick('Мащаб', 'Size')}</span><select value={draft.scale} onChange={(event) => apply({ ...draft, scale: event.target.value })}><option value="large">{pick('Големи сгради', 'Large buildings')}</option><option value="whole">{pick('Големи сгради и къщи', 'Large buildings and houses')}</option><option value="">{pick('Всичко, и дребни работи', 'Everything, with small works')}</option></select></label>
           <button type="button" className="development-button development-more-filters" aria-expanded={filtersOpen} aria-controls="development-advanced-filters" onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={15} />{pick('Още филтри', 'More filters')}{activeCount > 0 && <b>{activeCount}</b>}<ChevronDown size={13} /></button>
           <button type="submit" className="development-button is-primary" disabled={state.loading}>{state.loading ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}{pick('Покажи', 'Show')}</button>
         </div>

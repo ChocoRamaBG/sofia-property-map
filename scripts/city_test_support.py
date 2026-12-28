@@ -80,7 +80,7 @@ def prepare_site(root: Path, snapshot: dict) -> dict:
     source, replaced = re.subn(r'\$pdo = new PDO\(\$dsn,.*?\n    \]\);', '$pdo = new FixturePDO();', source, count=1, flags=re.S)
     assert replaced == 1
     (root / 'api.php').write_text(source, encoding='utf-8')
-    for name in ('city.php', 'boundary-data.php', 'parcel-catalogue.php', 'development-data.php'):
+    for name in ('city.php', 'boundary-data.php', 'parcel-catalogue.php', 'development-data.php', 'project-scale.php'):
         shutil.copyfile(ROOT / 'public' / name, root / name)
     (root / 'fixture.php').write_text(PDO_FIXTURE, encoding='utf-8')
     (root / 'private' / 'config.php').write_text("<?php return ['host'=>'fixture','database'=>'fixture','port'=>3306,'username'=>'fixture','password'=>'fixture'];", encoding='utf-8')

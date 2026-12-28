@@ -28,6 +28,8 @@ on:
       - 'scripts/build_boundary_snapshot.py'
       - 'scripts/build_registry_snapshot.py'
       - 'scripts/registry_sources.py'
+      - 'scripts/registry_facets.py'
+      - 'scripts/project_scale.py'
       - 'scripts/deploy_*_ftps.py'
       - 'scripts/check_city_api.py'
       - 'scripts/test_*_city.py'

@@ -92,6 +92,10 @@ def main() -> None:
             raise ValueError('The new-permit filter does not narrow the map')
         unbuilt = request(root, **city, record_types='building_permits', permits_date_from=since, exclude_types='exploitation_certificates')['total']
         print(f'Recent permits without a linked certificate: {unbuilt}')
+        large, whole = (request(root, **city, record_types='building_permits', permits_date_from=since, scale=scale)['total'] for scale in ('large', 'whole'))
+        print(f'Recent permits for large buildings: {large}; for all whole buildings: {whole}')
+        if not 0 < large <= whole < recent:
+            raise ValueError('The project size filter returns an impossible count')
         if not 0 < unbuilt <= recent:
             raise ValueError('The exclusion filter returns an impossible count')
         feed = request(root, action='development', type='building_permits', date_from=since)

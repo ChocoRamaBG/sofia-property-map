@@ -211,7 +211,7 @@ def reconstruct(manifest_payload: bytes, reader, keep_payloads: bool = False) ->
     if dict(actual_counts) != counts or actual_refs != expected_refs:
         raise ValueError("Parcel references or source counts disagree with the immutable observations")
     if reference_format == REFERENCE_FORMAT:
-        actual_facets, actual_facet_refs = build_filter_facets(documents)
+        actual_facets, actual_facet_refs = build_filter_facets(documents, index["filter_facets"]["version"])
         if index["filter_facets"] != actual_facets or any(actual_facet_refs.get(identity) != position for identity, position in expected_facets.items()):
             raise ValueError("Compact filter metadata disagrees with original observations")
     snapshot = {"version": 1, "generated_at": manifest["generated_at"], "sources": sources, "documents": documents, "imports": imports, "completion": manifest["completion"]}
