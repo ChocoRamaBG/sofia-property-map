@@ -50,7 +50,7 @@ After changing these rules run **Publish SofiaPermits website**, then **Rebuild 
 - `public/planning-data.php` answers `action=planning` (a register as a list), adds `planning` and `document_links` to `action=plot`, and filters the map with `planning`, `planning_since` and `planning_without`.
 - After changing the option names run `python scripts/planning_registers.py --labels`.
 
-Other cities return `planning.available = false`; Burgas and Pleven publish no comparable registers with plot numbers.
+`scripts/planning_cities.py` (**Refresh planning notices of Burgas and Pleven**) gives the same snapshot for the other cities, under their own private directory. Burgas publishes notices on burgas.bg: plan projects, planning orders, issued visas, expropriation, illegal and dangerous buildings. Pleven publishes spreadsheets on pleven.bg: decisions and orders for plans, building passports and movable objects. The text of a Burgas notice names its receivers, so only its kind, number, date and plots are kept, and a link that would spell a name goes to the list instead. Neighbouring plots named as borders are not linked.
 
 "Has a permit, lacks Act 16" compares documents: Act 16 hides a plot only when it is not older than the permit and, for a building permit, is for a building too.
 

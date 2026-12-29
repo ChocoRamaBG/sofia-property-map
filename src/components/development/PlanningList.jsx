@@ -3,13 +3,15 @@ import { ArrowUpRight, Loader2, MapPin, Search } from 'lucide-react';
 import { planningList } from '@/api/planningApi';
 import { PlanningRecord } from '@/components/details/PlanningRecords';
 import { useI18n } from '@/lib/i18n';
+import { isDefaultCity } from '@/lib/city';
 import { PLANNING_GROUPS } from '@/lib/planning';
 import { displayCount } from '@/lib/registerUi';
 import './PlanningList.css';
 
 const PAGE = 12;
-const REGISTERS = [['plans', 'Планове и заявления', 'Plans and applications', ['plans']], ['orders', 'Заповеди за плана', 'Planning orders', ['orders']], ['change', 'Промяна на предназначение', 'Change of use', []],
-  ['reports', 'Доклади до съвета', 'Council reports', []], ['control', 'Строителен контрол', 'Construction control', ['limits']]];
+// Short names of Sofia's registers; other cities name their own.
+const SHORT = { plans: ['Планове и заявления', 'Plans and applications'], orders: ['Заповеди за плана', 'Planning orders'], change: ['Промяна на предназначение', 'Change of use'], reports: ['Доклади до съвета', 'Council reports'], control: ['Строителен контрол', 'Construction control'] };
+const shortName = (row) => (isDefaultCity && SHORT[row.code]) || [row.label_bg, row.label_en];
 
 /** The planning registers as a list, newest first; every plot opens on the map. */
 export default function PlanningList({ register, onRegister, onOpenPlot, onOpenMap }) {
@@ -19,24 +21,26 @@ export default function PlanningList({ register, onRegister, onOpenPlot, onOpenM
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState({ planning: '', planning_since: '', district: '', q: '' });
   const [offset, setOffset] = useState(0);
+  const [registers, setRegisters] = useState([]);
   const [state, setState] = useState({ data: null, loading: true, error: false });
   const request = JSON.stringify({ register, ...filters, offset, limit: PAGE });
   useEffect(() => {
     const controller = new AbortController();
     setState((old) => ({ ...old, loading: true, error: false }));
-    planningList(JSON.parse(request), controller.signal).then((data) => setState({ data, loading: false, error: false })).catch((error) => { if (error.name !== 'AbortError') setState({ data: null, loading: false, error: true }); });
+    planningList(JSON.parse(request), controller.signal).then((data) => { setState({ data, loading: false, error: false }); setRegisters(data.registers); }).catch((error) => { if (error.name !== 'AbortError') setState({ data: null, loading: false, error: true }); });
     return () => controller.abort();
   }, [request]);
   const change = (patch) => { setFilters((old) => ({ ...old, ...patch })); setOffset(0); };
   const { data } = state;
-  const options = PLANNING_GROUPS.filter((group) => REGISTERS.find(([key]) => key === register)[3].includes(group.key)).flatMap((group) => group.options).filter((option) => option.key !== 'limit-expropriation');
+  const options = PLANNING_GROUPS.flatMap((group) => group.options).filter((option) => data?.options[option.key] || option.key === filters.planning);
+  const districts = data?.districts || [];
   return <div className="planning-list">
-    <div className="planning-list-registers" role="group" aria-label={pick('Регистър', 'Register')}>{REGISTERS.map(([key, bg, en]) => <button key={key} type="button" aria-pressed={register === key} onClick={() => onRegister(key)}>{pick(bg, en)}</button>)}</div>
+    <div className="planning-list-registers" role="group" aria-label={pick('Регистър', 'Register')}>{registers.map((row) => <button key={row.code} type="button" aria-pressed={register === row.code} onClick={() => onRegister(row.code)}>{pick(...shortName(row))}</button>)}</div>
     <form onSubmit={(event) => { event.preventDefault(); change({ q: query.trim() }); }}>
       <label className="planning-list-search" htmlFor={id + '-q'}><span>{pick('Търси', 'Search')}</span><span><Search size={16} aria-hidden="true" /><input id={id + '-q'} type="search" maxLength={120} value={query} onChange={(event) => { setQuery(event.target.value); if (!event.target.value) change({ q: '' }); }} placeholder={pick('Номер, имот, местност или текст…', 'Number, plot, area or text…')} /></span></label>
-      {options.length > 0 && <label><span>{pick('Вид', 'Type')}</span><select value={filters.planning} onChange={(event) => change({ planning: event.target.value })}><option value="">{pick('Всички', 'Any')}</option>{options.map((option) => <option key={option.key} value={option.key}>{pick(option.bg, option.en)}{data?.options[option.key] ? ` · ${displayCount(data.options[option.key], lang)}` : ''}</option>)}</select></label>}
+      {(options.length > 1 || filters.planning) && <label><span>{pick('Вид', 'Type')}</span><select value={filters.planning} onChange={(event) => change({ planning: event.target.value })}><option value="">{pick('Всички', 'Any')}</option>{options.map((option) => <option key={option.key} value={option.key}>{pick(option.bg, option.en)}{data?.options[option.key] ? ` · ${displayCount(data.options[option.key], lang)}` : ''}</option>)}</select></label>}
       <label><span>{pick('Период', 'Period')}</span><select value={filters.planning_since} onChange={(event) => change({ planning_since: event.target.value })}><option value="">{pick('Всички години', 'All years')}</option>{[0, 1, 3, 5, 10].map((count) => <option key={count} value={year - count}>{pick(`От ${year - count} г. насам`, `Since ${year - count}`)}</option>)}</select></label>
-      <label><span>{pick('Район', 'District')}</span><select value={filters.district} onChange={(event) => change({ district: event.target.value })}><option value="">{pick('Всички райони', 'All districts')}</option>{filters.district && !data?.districts.some((item) => item.name === filters.district) && <option value={filters.district}>{filters.district}</option>}{(data?.districts || []).map((item) => <option key={item.name} value={item.name}>{item.name} · {displayCount(item.count, lang)}</option>)}</select></label>
+      {(districts.length > 1 || filters.district) && <label><span>{pick('Район', 'District')}</span><select value={filters.district} onChange={(event) => change({ district: event.target.value })}><option value="">{pick('Всички райони', 'All districts')}</option>{filters.district && !districts.some((item) => item.name === filters.district) && <option value={filters.district}>{filters.district}</option>}{districts.map((item) => <option key={item.name} value={item.name}>{item.name} · {displayCount(item.count, lang)}</option>)}</select></label>}
       <button type="submit">{pick('Покажи', 'Show')}</button>
     </form>
     <div className="planning-list-heading" role="status"><h2>{state.loading ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" />{pick('Зареждане…', 'Loading…')}</> : data ? pick(`${displayCount(data.total, lang)} записа`, `${displayCount(data.total, lang)} records`) : ''}</h2>

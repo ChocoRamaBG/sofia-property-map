@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/city.php';
 
-// Sofia's planning registers: plans, applications, orders and restrictions.
+// Planning registers of one city: plans, applications, orders and restrictions.
 // Reads one immutable private snapshot; it never writes and never guesses a plot.
 const PLANNING_HOST = 'https://nag.sofia.bg';
+// Other cities have no page per record in a register, only pages of their own site.
+const PLANNING_SITES = ['burgas' => 'https://www.burgas.bg/', 'pleven' => 'https://pleven.bg/'];
 const PLANNING_MAX_BYTES = 9500000;
 const PLANNING_MAX_TEXT = 48 * 1024 * 1024;
 const PLANNING_PAGES = ['plans' => '/SearchDevelopmentPlans/Info?id=', 'orders' => '/RegisterUrbanPlanningOrders/Info?url=', 'change' => '/RegisterInfo/Info?url=',
@@ -90,6 +92,12 @@ function planning_filter_ids(array $ids, array $filter): array {
     return $masks['with'] === 0 ? $ids : array_intersect_key($ids, $found);
 }
 
+function planning_url(array $row): ?string {
+    if (!isset($row['u'])) return null;
+    if (city_is_default()) return PLANNING_HOST . PLANNING_PAGES[$row['r']] . rawurlencode($row['u']);
+    return PLANNING_SITES[city_profile()['key']] . str_replace('%2F', '/', rawurlencode($row['u']));
+}
+
 function planning_record(array $row): array {
     $files = [];
     foreach ($row['f'] ?? [] as [$label, $path]) {
@@ -99,7 +107,7 @@ function planning_record(array $row): array {
     return ['register' => $row['r'], 'option' => $row['k'], 'type' => $row['t'], 'number' => $row['n'] ?? null, 'date' => $row['d'] ?? null, 'effective_at' => $row['e'] ?? null,
         'text' => $row['x'] ?? null, 'purpose' => $row['y'] ?? null, 'companies' => $row['b'] ?? null, 'issuer' => $row['i'] ?? null, 'district' => $row['s'] ?? null, 'place' => $row['p'] ?? null,
         'area_m2' => $row['a'] ?? null, 'contested' => $row['c'] ?? false, 'plot_count' => $row['m'] ?? 1, 'files' => $files,
-        'url' => isset($row['u']) ? PLANNING_HOST . PLANNING_PAGES[$row['r']] . rawurlencode($row['u']) : null];
+        'url' => planning_url($row)];
 }
 
 /** Every planning record of one plot, and the official page of its documents. */
@@ -117,7 +125,7 @@ function planning_metadata(): array {
     $snapshot = planning_snapshot();
     if ($snapshot === null) return ['available' => false, 'registers' => [], 'groups' => []];
     return ['available' => true, 'generated_at' => $snapshot['generated_at'], 'groups' => $snapshot['groups'],
-        'registers' => array_map(static function (array $row): array { unset($row['lists']); return $row; }, $snapshot['registers'])];
+        'registers' => array_map(static function (array $row): array { $row['listed'] = $row['lists'] !== []; unset($row['lists']); return $row; }, $snapshot['registers'])];
 }
 
 /** One register as a list, newest first, with the plots that are on the map. */
@@ -155,7 +163,9 @@ function planning_list(): array {
     if ($points !== [] && parcel_catalogue_available($catalogue)) foreach (parcel_catalogue_iterator($catalogue) as $entry) {
         if (array_key_exists($entry['cadastral_id'], $points) && $entry['lat'] !== null) $points[$entry['cadastral_id']] = ['lat' => $entry['lat'], 'lng' => $entry['lng']];
     }
-    return ['register' => $register, 'total' => $total, 'offset' => $offset, 'limit' => $limit, 'generated_at' => $snapshot['generated_at'],
+    $registers = [];
+    foreach ($snapshot['registers'] as $row) if ($row['lists'] !== []) $registers[] = ['code' => $row['code'], 'label_bg' => $row['label_bg'], 'label_en' => $row['label_en'], 'records' => $row['records']];
+    return ['register' => $register, 'registers' => $registers, 'total' => $total, 'offset' => $offset, 'limit' => $limit, 'generated_at' => $snapshot['generated_at'],
         'options' => (object)$options, 'districts' => array_map(static function ($name, $count): array { return ['name' => (string)$name, 'count' => $count]; }, array_keys($districts), $districts),
         'items' => array_map(static function (array $row) use ($points): array {
             return planning_record($row) + ['plots' => array_map(static function (string $id) use ($points): array { return ['cadastral_id' => $id] + ($points[$id] ?? ['lat' => null, 'lng' => null]); }, $row['ids'])];

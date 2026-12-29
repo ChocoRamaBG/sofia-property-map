@@ -17,6 +17,7 @@ const KINDS = { building_permits: 'b', projecting_visas: 'v', exploitation_certi
 
 /** The document's own page in the official register, when its number is there. */
 export function officialPage(links, source, number) {
-  const key = String(number || '').replace(/[\s№]+/g, '').toLocaleLowerCase('bg-BG');
+  // The newest rows state the type and the status below the number.
+  const key = String(number || '').split('\n')[0].replace(/[\s№]+/g, '').toLocaleLowerCase('bg-BG');
   return (KINDS[source] && key && links?.[`${KINDS[source]}:${key}`]) || null;
 }
