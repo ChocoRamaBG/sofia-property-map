@@ -121,7 +121,7 @@ def main() -> None:
             raise ValueError('Deployed website does not distinguish official addresses and parcel associations')
         if 'company-map-panel' not in module or 'map-dataset-switch' not in module:
             raise ValueError('Deployed website does not include the complete company map layer')
-        if not all(marker in module for marker in ('map-sidebar-collapse', 'map-panel-opener', 'map-display-menu', 'map-base-switch', 'my-plots-pick', 'project-scale', 'fact-filters', 'document-choice', 'upcoming-shortcut')) or any(marker not in details for marker in ('source-additional-records', 'document-companies', 'plot-summary')):
+        if not all(marker in module for marker in ('map-sidebar-collapse', 'map-panel-opener', 'map-display-menu', 'map-base-switch', 'my-plots-pick', 'project-scale', 'fact-filters', 'document-choice', 'upcoming-shortcut')) or any(marker not in details for marker in ('plot-documents-list', 'document-companies', 'plot-summary')):
             raise ValueError('Deployed website lacks the compact sidebar, map tools or evidence disclosures')
         if 'Ownership and registered acts' in details or 'Companies in documents' in details:
             raise ValueError('The removed ownership/document-company interface is still deployed')
