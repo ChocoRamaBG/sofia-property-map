@@ -89,18 +89,21 @@ def reference(rows, stats: Counter) -> tuple[dict, dict, dict]:
 def companies(folder: Path, stats: Counter, archive=()) -> dict[str, dict]:
     csv.field_size_limit(16 * 1024 * 1024)
     town = re.compile(rf"(?:гр\.?\s*)?{TOWNS[CITY.key]}(?:\s*,\s*п\.?\s*к\.?\s*[^,]{{1,12}})?")
-    result, seen = {}, set()
+    result, seen, newest = {}, set(), {}
     for path in sorted(path for path in folder.iterdir() if CSV_NAME.fullmatch(path.name)):
         with path.open(encoding="utf-8-sig", newline="") as handle:
             for row in csv.DictReader(handle):
                 form = " ".join((row.get("Правна форма") or "").split())
                 uic, name = (row.get("ЕИК/ПИК") or "").strip(), safe_text(row.get("Фирма/Наименование"), 200)
                 seen.add(uic)  # Also when it has since moved to another town.
+                newest[uic] = max(newest.get(uic, ""), as_of_date(row.get("Състояние към дата")) or "")
                 if form.lower() not in FORMS or not valid_uic(uic) or not name or not town.fullmatch(clean(row.get("Населено място")).lower()):
                     continue
                 item = {"uic": uic, "name": name, "legal_form": form, "activity": safe_text(row.get("Предмет на дейност"), 400, True), "as_of": as_of_date(row.get("Състояние към дата")), "raw": clean(row.get("Адрес"))}
                 if uic not in result or item["as_of"] > result[uic]["as_of"]:
                     result[uic] = item
+    # A later row can say that the company moved away or was struck off.
+    result = {uic: item for uic, item in result.items() if (item["as_of"] or "") >= newest[uic]}
     for row in archive:  # Older official entries, only for companies the extract does not have.
         uic = row["ЕИК/ПИК"]
         if uic not in seen and town.fullmatch(clean(row["Населено място"]).lower()):

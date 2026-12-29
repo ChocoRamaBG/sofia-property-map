@@ -301,8 +301,7 @@ class CompanyCaptureTests(unittest.TestCase):
         blob = hashlib.sha1(b"blob " + str(len(payload)).encode() + b"\0" + payload).hexdigest()
         files = [{"path": "registry_agency_data_mega" + (f"_part{i}" if i > 1 else "") + ".csv", "type": "blob", "mode": "100644", "sha": blob, "size": len(payload)} for i in range(12, 0, -1)]
         trees = {
-            api + "/git/trees/" + commit: {"sha": "d" * 40, "truncated": False, "tree": [{"path": "registry_agency_scraper", "type": "tree", "mode": "040000", "sha": first}]},
-            api + "/git/trees/" + first: {"sha": first, "truncated": False, "tree": [{"path": "registry_agency_outputs", "type": "tree", "mode": "040000", "sha": second}]},
+            api + "/git/trees/" + commit: {"sha": "d" * 40, "truncated": False, "tree": [{"path": "data", "type": "tree", "mode": "040000", "sha": second}]},
             api + "/git/trees/" + second: {"sha": second, "truncated": False, "tree": files},
         }
         def fetch(url, limit, token=None):
@@ -316,7 +315,7 @@ class CompanyCaptureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, patch.object(business, "fetch_bytes", side_effect=fetch) as mocked:
             _, source = business.capture_source(Path(temporary), commit, "api-secret")
         self.assertEqual([business.part_number(item["name"]) for item in source["files"]], list(range(1, 13)))
-        self.assertEqual(mocked.call_count, 15)
+        self.assertEqual(mocked.call_count, 14)
         self.assertEqual(source["commit"], commit)
 
     def test_truncated_tree_fails_closed(self):

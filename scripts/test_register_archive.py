@@ -63,6 +63,24 @@ class ArchiveTests(unittest.TestCase):
         with patch.dict(city.TOWNS, {city.CITY.key: "бургас"}):
             self.assertEqual(set(city.companies(folder, Counter(), rows)), {"121759222"})
 
+    def test_later_rows_can_move_or_close_a_company(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        fields = [field for field in business.FIELD_MAP.values() if field != "Физическо лице"]
+        base = {"Правна форма": "Еднолично дружество с ограничена отговорност", "Държава": "БЪЛГАРИЯ", "Населено място": "гр. Бургас", "Адрес": "ул. Първа № 1", "Състояние към дата": "01.09.2026г."}
+        moved, closed = {"UIC_Query": "106617365", "ЕИК/ПИК": "106617365", "Фирма/Наименование": "ПРИМЕР"}, {"UIC_Query": "121759222", "ЕИК/ПИК": "121759222", "Фирма/Наименование": "ЗАКРИТА"}
+        later = [moved | base | {"Населено място": "гр. Враца", "Състояние към дата": "28.12.2026г."}, {"UIC_Query": "121759222", "ЕИК/ПИК": "121759222", "Състояние към дата": "28.12.2026г."}]
+        with (folder / "registry_agency_data_mega.csv").open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows([moved | base, closed | base, *later])
+        old = [closed | base | {"Състояние към дата": "07.06.2022"}]
+        with patch.dict(city.TOWNS, {city.CITY.key: "бургас"}):
+            self.assertEqual(city.companies(folder, Counter(), old), {})
+        self.assertEqual(set(register.companies(folder, Counter(), old)), {"106617365"})
+        selected, _ = business.select_companies(folder, {"files": [{"name": "registry_agency_data_mega.csv"}]}, old)
+        self.assertEqual(selected["121759222"][0], "2026-12-28")
+        self.assertNotEqual(selected["121759222"][4], None)
+
     def test_published_archive_is_clean(self):
         rows = list(archive.rows())
         self.assertGreater(len(rows), 90_000)

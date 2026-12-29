@@ -42,7 +42,7 @@ def town(value: str) -> str:
 
 def companies(folder: Path, stats: Counter, archive=()) -> dict[str, tuple]:
     csv.field_size_limit(16 * 1024 * 1024)
-    result, seen = {}, set()
+    result, seen, newest = {}, set(), {}
     files = sorted(path for path in folder.iterdir() if CSV_NAME.fullmatch(path.name))
     if not files:
         raise ValueError("The extract has no files")
@@ -53,12 +53,15 @@ def companies(folder: Path, stats: Counter, archive=()) -> dict[str, tuple]:
                 form = FORMS.get(" ".join((row.get("Правна форма") or "").split()).lower())
                 uic, name = (row.get("ЕИК/ПИК") or "").strip(), safe_text(row.get("Фирма/Наименование"), 200)
                 seen.add(uic)
+                newest[uic] = max(newest.get(uic, ""), as_of_date(row.get("Състояние към дата")) or "")
                 if not form or not valid_uic(uic) or not name or not name_key(name):
                     stats["left out"] += 1
                     continue
                 item = (as_of_date(row.get("Състояние към дата")), name, form, town(row.get("Населено място")))
                 if uic not in result or item[0] > result[uic][0]:
                     result[uic] = item
+    # A later row can say that the company was struck off.
+    result = {uic: item for uic, item in result.items() if (item[0] or "") >= newest[uic]}
     for row in archive:  # Older official entries, only for companies the extract does not have.
         uic, name = row["ЕИК/ПИК"], row["Фирма/Наименование"]
         if uic not in seen and name_key(name):

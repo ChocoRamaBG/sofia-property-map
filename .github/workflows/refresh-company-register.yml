@@ -37,10 +37,10 @@ jobs:
         run: python scripts/test_company_register.py && python scripts/test_register_archive.py
       - name: Fetch the current register extract
         run: |
-          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/ChocoRamaBG/register-of-outpatient-care-facilities-and-hospices "$RUNNER_TEMP/extract"
-          git -C "$RUNNER_TEMP/extract" sparse-checkout set --no-cone '/registry_agency_scraper/registry_agency_outputs/*.csv'
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/ChocoRamaBG/bulgarian-company-register "$RUNNER_TEMP/extract"
+          git -C "$RUNNER_TEMP/extract" sparse-checkout set --no-cone '/data/*.csv'
       - name: Build the name index
-        run: python scripts/company_register.py --source "$RUNNER_TEMP/extract/registry_agency_scraper/registry_agency_outputs" --output seed/company/publish
+        run: python scripts/company_register.py --source "$RUNNER_TEMP/extract/data" --output seed/company/publish
       - name: Publish the verified index
         if: github.ref == 'refs/heads/main'
         env:

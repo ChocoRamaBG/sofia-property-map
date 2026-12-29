@@ -51,10 +51,10 @@ jobs:
         run: python scripts/refresh_cadastre.py --archives seed/companies/archives --output seed/companies/cadastre
       - name: Fetch the current company extract
         run: |
-          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/ChocoRamaBG/register-of-outpatient-care-facilities-and-hospices "$RUNNER_TEMP/extract"
-          git -C "$RUNNER_TEMP/extract" sparse-checkout set --no-cone '/registry_agency_scraper/registry_agency_outputs/*.csv'
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/ChocoRamaBG/bulgarian-company-register "$RUNNER_TEMP/extract"
+          git -C "$RUNNER_TEMP/extract" sparse-checkout set --no-cone '/data/*.csv'
       - name: Link companies to plots
-        run: python scripts/city_company_addresses.py --archives seed/companies/archives --source "$RUNNER_TEMP/extract/registry_agency_scraper/registry_agency_outputs" --commit "$(git -C "$RUNNER_TEMP/extract" rev-parse HEAD)" --output seed/companies/publish
+        run: python scripts/city_company_addresses.py --archives seed/companies/archives --source "$RUNNER_TEMP/extract/data" --commit "$(git -C "$RUNNER_TEMP/extract" rev-parse HEAD)" --output seed/companies/publish
       - name: Publish the verified snapshot
         if: github.ref == 'refs/heads/main'
         env:

@@ -32,8 +32,8 @@ MAX_STATE_BYTES = 2 * 1024 * 1024
 MAX_INDEX_BYTES = 9_500_000
 MAX_SHARD_BYTES = 1024 * 1024
 MAX_DATASET_BYTES = 128 * 1024 * 1024
-SOURCE_REPO = "ChocoRamaBG/register-of-outpatient-care-facilities-and-hospices"
-SOURCE_PATH = "registry_agency_scraper/registry_agency_outputs"
+# The parser moved to its own repository; the snapshot before that names the old one.
+SOURCES = {("ChocoRamaBG/bulgarian-company-register", "data"), ("ChocoRamaBG/register-of-outpatient-care-facilities-and-hospices", "registry_agency_scraper/registry_agency_outputs")}
 
 
 def digest(payload: bytes) -> str:
@@ -96,7 +96,7 @@ def check_manifest(value: object, pointer_value: dict) -> dict:
         from business_snapshot_v2 import validate_municipal_source
         validate_municipal_source(value['municipal_source'])
     source = value["source"]
-    if not isinstance(source, dict) or set(source) != {"repo", "commit", "path", "files"} or source["repo"] != SOURCE_REPO or source["path"] != SOURCE_PATH:
+    if not isinstance(source, dict) or set(source) != {"repo", "commit", "path", "files"} or (source["repo"], source["path"]) not in SOURCES:
         raise ValueError("Business source repository is invalid")
     if not isinstance(source["commit"], str) or not re.fullmatch(r"[a-f0-9]{40}", source["commit"]) or not isinstance(source["files"], list) or not 1 <= len(source["files"]) <= 64:
         raise ValueError("Business source revision or parts are invalid")
@@ -225,7 +225,8 @@ def previous_state(path: Path) -> tuple[bytes | None, dict | None]:
 def continuity(previous: dict | None, candidate: dict) -> None:
     if previous is None:
         return
-    if any(previous["source"][key] != candidate["source"][key] for key in ("repo", "path")):
+    moved = previous["source"]["path"] != "data" and candidate["source"]["path"] == "data"
+    if not moved and any(previous["source"][key] != candidate["source"][key] for key in ("repo", "path")):
         raise ValueError("Business source mapping changed; review it before publication")
     old_parts = {part["name"] for part in previous["source"]["files"]}
     if not old_parts.issubset({part["name"] for part in candidate["source"]["files"]}):

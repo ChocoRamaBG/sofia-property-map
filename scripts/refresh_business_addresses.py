@@ -29,8 +29,8 @@ from zipfile import ZipFile
 from imot_location import street_name
 from refresh_cadastre import archive_records, file_digest, json_bytes, read_json, timestamp_valid, utc_now, write_new
 
-REPO = "ChocoRamaBG/register-of-outpatient-care-facilities-and-hospices"
-SOURCE_PATH = "registry_agency_scraper/registry_agency_outputs"
+REPO = "ChocoRamaBG/bulgarian-company-register"
+SOURCE_PATH = "data"
 CSV_NAME = re.compile(r"registry_agency_data_mega(?:_part((?:[2-9]|[1-9][0-9]+)))?\.csv")
 HEX40 = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -460,7 +460,7 @@ def select_companies(directory, source, archive=()):
     for item in sorted(source["files"], key=lambda x: part_number(x["name"])):
         with (directory / item["name"]).open("r", encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle)
-            if not reader.fieldnames or len(reader.fieldnames) != len(set(reader.fieldnames)) or not set(FIELD_MAP.values()).issubset(reader.fieldnames):
+            if not reader.fieldnames or len(reader.fieldnames) != len(set(reader.fieldnames)) or not set(FIELD_MAP.values()) - {FIELD_MAP["natural_person"]} <= set(reader.fieldnames):
                 raise ValueError("Company export headings changed")
             for row in reader:
                 if None in row or any(v is None for v in row.values()):
