@@ -56,6 +56,8 @@ After changing these rules run **Publish SofiaPermits website**, then **Rebuild 
 
 ## Companies in the Commercial Register
 
+`scripts/data/register-archive.csv.gz` fills in companies the extract does not have. It comes from the Registry Agency's open data (data.egov.bg, CC0; daily change files, 2021 to 09.01.2023), holds only company facts and the date of each entry, and is never preferred to the extract. The portal does not admit automated programs, so the owner downloads its ZIP by hand and `scripts/register_archive.py --source <zip>` rebuilds the file. Keep that ZIP out of the repository: it names people.
+
 Each client and supervisor that is a company links to its official page. `scripts/company_register.py` (**Refresh company register index**, monthly) indexes the owner's extract of the Commercial Register by name: UIC, legal form, seat town and date, without persons, addresses or sole traders. `public/company-register.php` states a UIC only for exactly one match; otherwise the link opens the official search by that name.
 
 ## Companies by address in Burgas and Pleven

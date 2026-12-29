@@ -454,7 +454,7 @@ def candidate(row, counts):
     return uic, as_of, signature, company, key, reason
 
 
-def select_companies(directory, source):
+def select_companies(directory, source, archive=()):
     csv.field_size_limit(4 * 1024 * 1024)
     selected, conflicting, counts = {}, set(), Counter()
     for item in sorted(source["files"], key=lambda x: part_number(x["name"])):
@@ -481,6 +481,15 @@ def select_companies(directory, source):
                         conflicting.add(uic)
                 else:
                     counts["older_observation_rows"] += 1
+    # Older official entries only fill in companies the extract does not have.
+    for row in archive:
+        if clean(row[FIELD_MAP["uic"]]) in selected:
+            continue
+        item_candidate = candidate(row, counts)
+        if item_candidate is not None:
+            uic, as_of, signature, company, key, reason = item_candidate
+            selected[uic] = (as_of, signature, company, key, reason)
+            counts["archive_companies"] += 1
     counts["latest_date_conflicting_companies"] = len(conflicting)
     counts["dated_confirmed_companies"] = sum(bool(value[0]) for value in selected.values())
     counts["undated_confirmed_companies"] = sum(not value[0] for value in selected.values())
@@ -808,7 +817,8 @@ def build(args):
         import os
         directory, source = capture_source(args.cache, args.commit, os.environ.get("GITHUB_TOKEN"))
     reference, cadastre, counts = cadastral_reference(args.cadastre_manifest, args.cadastre_archives)
-    selected, company_counts = select_companies(directory, source)
+    from register_archive import rows as archive_rows
+    selected, company_counts = select_companies(directory, source, archive_rows())
     counts.update(company_counts)
     parcels = match_companies(selected, reference, counts)
     if not args.without_municipal:

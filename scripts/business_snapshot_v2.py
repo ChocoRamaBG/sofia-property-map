@@ -69,15 +69,19 @@ def selected_raw_addresses(directory, source, selected, included):
     b = base_module()
     eligible = {uic for uic, (_, _, _, _, reason) in selected.items() if reason in ("", "missing_or_unparseable_street_number") and uic not in included}
     result = defaultdict(set)
+    def add(rows):
+        for row in rows:
+            uic = b.clean(row.get(b.FIELD_MAP["uic"]))
+            if uic not in eligible:
+                continue
+            candidate = b.candidate(row, Counter())
+            if candidate is not None and candidate[1:3] == selected[uic][:2]:
+                result[uic].add(b.clean(row.get(b.FIELD_MAP["address"])))
     for part in source["files"]:
         with (directory / part["name"]).open("r", encoding="utf-8-sig", newline="") as handle:
-            for row in csv.DictReader(handle):
-                uic = b.clean(row.get(b.FIELD_MAP["uic"]))
-                if uic not in eligible:
-                    continue
-                candidate = b.candidate(row, Counter())
-                if candidate is not None and candidate[1:3] == selected[uic][:2]:
-                    result[uic].add(b.clean(row.get(b.FIELD_MAP["address"])))
+            add(csv.DictReader(handle))
+    from register_archive import rows as archive_rows
+    add(archive_rows())
     return result
 
 
