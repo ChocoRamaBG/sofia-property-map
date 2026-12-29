@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import { CITY } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
 import { displayCount, pointType, REGISTER_COLORS } from '@/lib/registerUi';
+import DocumentPins from './DocumentPins';
 import MyPlotsLayer from './MyPlotsLayer';
 import ParcelGeometryLayer, { useParcelGeometry } from './ParcelGeometryLayer';
 
@@ -65,7 +66,7 @@ function BoundsWatcher({ onChange }) {
 export default function MapView({
   parcels = [], selectedParcel, selectedKey, hoveredKey, baseLayer = 'standard', userLocation, addressLocation,
   onSelect, onHover, onBoundsChange, onMapReady, onClusterClick,
-  parcelMode = 'points', bounds, filters = {}, active = true, boundaryRevision = 0, onBoundaryStatusChange, dataMode = 'properties', myPlots = [], onlyMyPlots = false,
+  parcelMode = 'points', bounds, filters = {}, active = true, boundaryRevision = 0, onBoundaryStatusChange, dataMode = 'properties', myPlots = [], onlyMyPlots = false, documents = [], documentId = null, onDocumentSelect,
 }) {
   const { t, lang, pick } = useI18n();
   const businesses = dataMode === 'companies';
@@ -87,6 +88,7 @@ export default function MapView({
       {tiles.labels && <TileLayer url={tiles.labels} maxZoom={tiles.maxZoom} zIndex={2} />}
       <Pane name="parcel-boundaries" style={{ zIndex: 410 }}><ParcelGeometryLayer data={geometryReady ? geometry.data : EMPTY_GEOMETRY} dataKey={geometryReady ? geometry.key : 'empty'} selectedKey={selectedKey} hoveredKey={hoveredKey} onSelect={onSelect} onHover={onHover} photo={baseLayer === 'satellite'} /></Pane>
       <MyPlotsLayer items={myPlots} selectedKey={selectedKey} onSelect={onSelect} />
+      {selectedParcel && documents.length > 1 && <DocumentPins plot={selectedParcel} items={documents} activeId={documentId || documents[0].id} onSelect={onDocumentSelect} />}
       <Pane name="parcel-points" style={{ zIndex: 430 }} />
       {visiblePoints.map((item, index) => {
         const cluster = item.kind === 'cluster';

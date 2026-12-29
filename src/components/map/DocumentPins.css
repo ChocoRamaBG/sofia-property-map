@@ -1,0 +1,6 @@
+.document-pin { display: grid; place-items: center; width: 36px; height: 36px; border: 3px solid #fff; border-radius: 50%; color: #fff; background: var(--document-color); box-shadow: 0 2px 7px rgb(15 45 45 / 40%); transition: transform .12s; }
+.document-pin:hover { transform: scale(1.1); }
+.document-pin.is-active { color: var(--document-color); border-color: var(--document-color); background: #fff; transform: scale(1.14); }
+.document-pin-icon:focus-visible { outline: 0; }
+.document-pin-icon:focus-visible .document-pin { outline: 3px solid #163f47; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .document-pin { transition: none; } }
