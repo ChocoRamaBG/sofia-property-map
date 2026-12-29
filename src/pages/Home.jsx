@@ -402,8 +402,8 @@ export default function Home() {
     setSearchTab('records');
     if (isMobile) setSearchOpen(true);
   }, [handleFilterChange, isMobile]);
-  const openPermitList = useCallback(({ from, scale, facts }) => {
-    setPermitListRequest((current) => ({ id: (current?.id || 0) + 1, date_from: from, scale: scale || '', facts: (facts || []).join(','), type: 'building_permits' }));
+  const openPermitList = useCallback(({ from, to, scale, facts }) => {
+    setPermitListRequest((current) => ({ id: (current?.id || 0) + 1, date_from: from, date_to: to || '', scale: scale || '', facts: (facts || []).join(','), type: 'building_permits' }));
     changeWorkspace('activity');
   }, [changeWorkspace]);
   const editFilters = useCallback(() => {

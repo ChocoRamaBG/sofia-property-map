@@ -39,12 +39,18 @@
 .document-choice-states [data-state="without"] input:checked + span { background: #173f47; color: #fff; }
 .document-choice-states input:focus-visible + span { outline: 2px solid #287d68; outline-offset: 2px; }
 .document-choice-states input:disabled + span { opacity: .5; }
-.document-choice-period { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 12px; padding: 2px 0 9px 18px; }
-.document-choice-period > label { font-size: 12px; color: #5d6f67; }
-.document-choice-period > small { grid-column: 2; font-size: 12px; color: #5c6e66; }
-.document-choice-dates { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.document-choice-period { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:2px 0 12px 18px; }
+.document-choice-period > small { font-size:12px; color:#5c6e66; }
+.document-period-heading { display:flex; align-items:center; justify-content:space-between; font-size:12px; font-weight:600; color:#3f5a52; }
+.document-period-heading button { min-height:32px; padding:0 4px; font-weight:600; color:#1a6954; text-decoration:underline; text-underline-offset:3px; }
+.document-period-quick { display:flex; flex-wrap:wrap; gap:6px; }
+.document-period-quick button { min-height:34px; padding:0 10px; border:1px solid #d5e0da; border-radius:8px; font-size:12px; color:#3f5a52; background:#fff; }
+.document-period-quick button:hover { background:#eef5f0; }
+.document-period-quick button[aria-pressed="true"] { border-color:#173f47; color:#fff; background:#173f47; }
+.document-period-heading button:focus-visible,.document-period-quick button:focus-visible { outline:2px solid #267d64; outline-offset:2px; }
+@media (pointer:coarse) { .document-period-heading button,.document-period-quick button { min-height:44px; } }
+.document-choice-dates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .document-choice-dates span { display: block; margin-bottom: 3px; font-size: 12px; color: #5c6e66; }
-.document-choice-period > .property-filters-error { grid-column: 1 / -1; }
 
 .property-filters select, .property-filters input[type="number"], .property-filters input[type="date"] { width: 100%; min-width: 0; min-height: 42px; padding: 0 10px; border: 1px solid #d5e0da; border-radius: 9px; background-color: #fff; font-size: 13px; color: #173b42; }
 .property-filters select:disabled, .property-filters input:not([type="radio"]):disabled { opacity: .55; }

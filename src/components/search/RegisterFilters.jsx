@@ -17,8 +17,8 @@ const DOCUMENTS = [
   ['projecting_visas', 'Виза за проектиране', 'Design visa'],
 ];
 const AVAILABLE = DOCUMENTS.map(([type]) => type).filter((type) => CITY.registers.includes(type));
-const MONTHS = [1, 3, 6, 12, 36, 60];
-const periodLabel = (count, pick) => count === 1 ? pick('Последния 1 месец', 'Last month') : count > 12 ? pick(`Последните ${count / 12} години`, `Last ${count / 12} years`) : pick(`Последните ${count} месеца`, `Last ${count} months`);
+// Quick choices count back from the newest document of the register.
+const QUICK_MONTHS = [6, 12, 36, 60];
 // Stages before Act 16. They hold for every year and every new publication.
 const STAGES = [
   ['permit', 'С разрешение', 'With a permit', { recordTypes: ['building_permits'], excludeTypes: ['exploitation_certificates'] }],
@@ -49,8 +49,8 @@ function monthsBefore(value, months) {
   target.setUTCDate(Math.min(day, lastDay));
   return target.toISOString().slice(0, 10);
 }
-const latestDate = (options, type) => {
-  const value = options?.document_date_ranges?.[type]?.date_max;
+const registerDate = (options, type, edge) => {
+  const value = options?.document_date_ranges?.[type]?.[edge];
   return /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : '';
 };
 
@@ -91,29 +91,48 @@ function CadastralFacetSelect({ id, label, selected, options, available, onChang
   </details>;
 }
 
-function DocumentPeriod({ id, label, range, latest, onChange }) {
+/** From and to are both chosen by the person. Years come from the register
+ * itself, and exact dates start inside it, so nothing defaults to today. */
+function DocumentPeriod({ id, label, range, earliest, latest, onChange }) {
   const { lang, pick } = useI18n();
-  const [custom, setCustom] = useState(false);
-  const months = latest && !range.to ? MONTHS.find((count) => monthsBefore(latest, count) === range.from) : undefined;
-  const value = custom || ((range.from || range.to) && !months) ? 'custom' : months ? String(months) : 'all';
+  const wholeYears = (!range.from || range.from.endsWith('-01-01')) && (!range.to || range.to.endsWith('-12-31'));
+  const [exact, setExact] = useState(false);
+  const showExact = exact || !wholeYears || !latest;
   const invalid = Boolean(range.from && range.to && range.from > range.to);
-  const select = (next) => {
-    setCustom(next === 'custom');
-    if (next !== 'custom') onChange(next === 'all' ? NO_DATES : { from: monthsBefore(latest, Number(next)), to: '' });
+  const newest = Number(latest.slice(0, 4)) || 0;
+  const oldest = Math.max(1950, Math.min(newest, Number((earliest || latest).slice(0, 4)) || newest));
+  const years = newest ? Array.from({ length: newest - oldest + 1 }, (_, index) => String(newest - index)) : [];
+  // A year from an older link stays selectable although the register lacks it.
+  const withYear = (year) => !year || years.includes(year) ? years : [...years, year].sort().reverse();
+  const from = range.from.slice(0, 4), to = range.to.slice(0, 4);
+  const setYears = (nextFrom, nextTo, changed) => {
+    // Choosing a start after the end moves the other end along.
+    if (nextFrom && nextTo && nextFrom > nextTo) { if (changed === 'from') nextTo = nextFrom; else nextFrom = nextTo; }
+    onChange({ from: nextFrom && `${nextFrom}-01-01`, to: nextTo && `${nextTo}-12-31` });
   };
-  return <div className="document-choice-period">
-    <label htmlFor={id}>{pick('Издадено', 'Issued')}</label>
-    <select id={id} aria-label={`${label} — ${pick('издадено', 'issued')}`} value={value} onChange={(event) => select(event.target.value)}>
-      <option value="all">{pick('Всички години', 'All years')}</option>
-      {latest && MONTHS.map((count) => <option key={count} value={count}>{periodLabel(count, pick)}</option>)}
-      <option value="custom">{pick('Избрани дати…', 'Chosen dates…')}</option>
-    </select>
-    {value === 'custom' && <div className="document-choice-dates">
+  const quick = latest ? QUICK_MONTHS.map((months) => ({ months, range: { from: monthsBefore(latest, months), to: latest } })) : [];
+  return <div className="document-choice-period" role="group" aria-label={`${label} — ${pick('издадено през периода', 'issued in the period')}`}>
+    <div className="document-period-heading"><span>{pick('Издадено', 'Issued')}</span>
+      {latest && <button type="button" onClick={() => {
+        if (showExact) { setExact(false); if (!wholeYears) setYears(from, to, 'from'); return; }
+        setExact(true);
+        if (!range.from && !range.to) onChange({ from: monthsBefore(latest, 12), to: latest });
+      }}>{showExact ? pick('Избери по години', 'Choose by year') : pick('Точни дати', 'Exact dates')}</button>}</div>
+    {showExact ? <div className="document-choice-dates">
       <label><span>{pick('От', 'From')}</span><input type="date" value={range.from} aria-label={`${label} — ${pick('от дата', 'from date')}`} aria-invalid={invalid || undefined} onChange={(event) => onChange({ ...range, from: event.target.value })} /></label>
       <label><span>{pick('До', 'To')}</span><input type="date" value={range.to} aria-label={`${label} — ${pick('до дата', 'to date')}`} aria-invalid={invalid || undefined} onChange={(event) => onChange({ ...range, to: event.target.value })} /></label>
+    </div> : <div className="document-choice-dates">
+      <label><span>{pick('От', 'From')}</span><select id={`${id}-from`} value={from} aria-label={`${label} — ${pick('от година', 'from year')}`} onChange={(event) => setYears(event.target.value, to, 'from')}>
+        <option value="">{pick('началото', 'the start')}</option>{withYear(from).map((year) => <option key={year} value={year}>{year}</option>)}</select></label>
+      <label><span>{pick('До', 'To')}</span><select id={`${id}-to`} value={to} aria-label={`${label} — ${pick('до година', 'to year')}`} onChange={(event) => setYears(from, event.target.value, 'to')}>
+        <option value="">{pick('най-новото', 'the newest')}</option>{withYear(to).map((year) => <option key={year} value={year}>{year}</option>)}</select></label>
+    </div>}
+    {quick.length > 0 && <div className="document-period-quick">
+      <button type="button" aria-pressed={!range.from && !range.to} onClick={() => { setExact(false); onChange(NO_DATES); }}>{pick('Всички', 'All')}</button>
+      {quick.map(({ months, range: next }) => <button type="button" key={months} aria-pressed={range.from === next.from && (!range.to || range.to === next.to)} onClick={() => { setExact(false); onChange(next); }}>{months < 12 ? pick(`${months} месеца`, `${months} months`) : months === 12 ? pick('1 година', '1 year') : pick(`${months / 12} години`, `${months / 12} years`)}</button>)}
     </div>}
     {invalid && <p className="property-filters-error" role="alert">{pick('Началната дата трябва да е преди крайната.', 'The start date must be before the end date.')}</p>}
-    {latest && value !== 'all' && <small>{pick(`Най-новото в регистъра: ${displayDate(latest, lang)}`, `Newest in the register: ${displayDate(latest, lang)}`)}</small>}
+    {latest && <small>{pick(`Най-новото в регистъра: ${displayDate(latest, lang)}`, `Newest in the register: ${displayDate(latest, lang)}`)}</small>}
   </div>;
 }
 
@@ -216,11 +235,11 @@ export default function RegisterFilters({ value: filters, onChange, options, pla
               </label>)}
             </div> : <span className="document-choice-missing">{pick(`Няма данни за ${CITY.bg}`, `No data for ${CITY.en}`)}</span>}
           </div>
-          {state === 'with' && <DocumentPeriod id={`${id}-${type}-period`} label={label} range={filters.documentDates[type]} latest={latestDate(options, type)} onChange={(range) => setDocuments({}, { [type]: range })} />}
+          {state === 'with' && <DocumentPeriod id={`${id}-${type}-period`} label={label} range={filters.documentDates[type]} earliest={registerDate(options, type, 'date_min')} latest={registerDate(options, type, 'date_max')} onChange={(range) => setDocuments({}, { [type]: range })} />}
         </div>;
       })}
       {withoutAct && <p className="property-filters-note">{pick('Акт 16 за кабел, ограда или по-стара сграда не скрива имота. Без Акт 16 не означава сигурно, че не е построено, особено при стари разрешения. Най-големите сгради се въвеждат с разрешение от ДНСК, което не е в общинския регистър. За по-сигурни резултати изберете последните 3 години.', 'An Act 16 for a cable, a fence or an older building does not hide the plot. No Act 16 does not prove that nothing is built, especially for old permits. The largest buildings are approved by the state inspectorate (DNSK), outside the municipal register. For more certain results choose the last 3 years.')}</p>}
-      {stateOf('building_permits') === 'with' && onOpenPermitList && <button type="button" className="permit-list-link" onClick={() => onOpenPermitList({ from: filters.documentDates.building_permits.from, scale: filters.scale, facts: filters.facts.filter((key) => factOption(key).group.sources.includes('building_permits')) })}>{pick('Виж разрешенията като списък', 'See the permits as a list')}<ArrowRight size={14} aria-hidden="true" /></button>}
+      {stateOf('building_permits') === 'with' && onOpenPermitList && <button type="button" className="permit-list-link" onClick={() => onOpenPermitList({ from: filters.documentDates.building_permits.from, to: filters.documentDates.building_permits.to, scale: filters.scale, facts: filters.facts.filter((key) => factOption(key).group.sources.includes('building_permits')) })}>{pick('Виж разрешенията като списък', 'See the permits as a list')}<ArrowRight size={14} aria-hidden="true" /></button>}
     </div>
 
     {sizeMatters && <div className="property-filters-group">
