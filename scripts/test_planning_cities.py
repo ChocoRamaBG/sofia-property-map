@@ -49,7 +49,7 @@ class CityPlanningTests(unittest.TestCase):
         self.assertEqual(len(c.merge_notices(rows + rows)), 2)
 
     def test_neighbours_are_not_expropriated(self):
-        row = self.one("На основание чл.25 от ЗОС се отчуждава част от ПИ с идентификатор 07079.820.1081 с площ 1153 кв.м, при граници: ПИ 07079.820.1330, 07079.820.1078 и ПИ 07079.820.500", title="Заповед за отчуждаване №257/28.01.2016г.")
+        row = self.one("На основание чл.25 от ЗОС се отчуждава част от ПИ с идентификатор 07079.820.1081 с площ 1153 кв.м, при граници: ПИ 07079.820.1330, 07079.820.1078 и ПИ 07079.820.500", title="Заповед за отчуждаване №257/28.01.2026г.")
         self.assertEqual((row["k"], row["n"], row["ids"]), ("limit-expropriation", "257", ["07079.820.1081"]))
 
     def test_links_never_spell_a_name(self):
