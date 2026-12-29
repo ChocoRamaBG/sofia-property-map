@@ -77,6 +77,7 @@ export default function Home() {
   const { t, lang } = useI18n();
   const { toast } = useToast();
   const isMobile = useIsMobile();
+  useEffect(() => { document.title = lang === 'bg' ? `Проверка на имоти в ${CITY.bg} — карта, разрешения и Акт 16` : `Property check in ${CITY.en} — map, permits and Act 16`; }, [lang]);
   const [bounds, setBounds] = useState(null);
   const [map, setMap] = useState(null);
   const [selected, setSelected] = useState(null);
