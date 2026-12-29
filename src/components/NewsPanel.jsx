@@ -11,7 +11,7 @@ const LABELS = {
   building_permits: { bg: ['ново разрешение за строеж', 'нови разрешения за строеж'], en: ['new building permit', 'new building permits'], one: ['Разрешение за строеж', 'Building permit'] },
   exploitation_certificates: { bg: ['нов Акт 16', 'нови Акт 16'], en: ['new Act 16', 'new Act 16 certificates'], one: ['Акт 16', 'Act 16'] },
   projecting_visas: { bg: ['нова виза за проектиране', 'нови визи за проектиране'], en: ['new design visa', 'new design visas'], one: ['Виза за проектиране', 'Design visa'] },
-  companies: { bg: ['нова фирма с адрес върху имот', 'нови фирми с адрес върху имот'], en: ['more company with an address on a plot', 'more companies with an address on a plot'] },
+  companies: { bg: ['фирма добавена към имот на сайта', 'фирми добавени към имоти на сайта'], en: ['company added to a plot on the site', 'companies added to plots on the site'] },
 };
 const total = (update) => Object.values(update.counts).reduce((sum, value) => sum + value, 0);
 
