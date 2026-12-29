@@ -321,7 +321,7 @@ export default function DevelopmentDashboard({ periodRequest, onOpenPlot, onOpen
     if (!periodRequest || handledRequest.current === periodRequest.id) return;
     handledRequest.current = periodRequest.id;
     setSavedOnly(false);
-    apply({ ...DEFAULT, type: periodRequest.type, date_from: periodRequest.date_from, scale: periodRequest.scale, facts: periodRequest.facts || '' });
+    apply({ ...DEFAULT, type: periodRequest.type, date_from: periodRequest.date_from, date_to: periodRequest.date_to || '', scale: periodRequest.scale, facts: periodRequest.facts || '' });
     selectView('documents');
   }, [periodRequest]);
   const data = state.data;
