@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 import csv
+import gzip
 from datetime import date
 import hashlib
 import json
@@ -16,24 +17,42 @@ REFERENCE_ID = re.compile(r"[a-zA-Z0-9._:-]{1,80}")
 METHODS = {"cadastre_address", "municipal_parcel", "municipal_address"}
 
 
+SEARCH_FILE = "search-index.jsonl.gz"
+MAX_SEARCH_BYTES = 64 * 1024 * 1024
+
+
+def search_payload(rows) -> bytes:
+    """One company per line, compressed: the host refuses files over 10 MB."""
+    b = base_module()
+    return gzip.compress(b"".join(b.json_bytes(row).strip() + b"\n" for row in rows), 9, mtime=0)
+
+
+def search_rows(path) -> list:
+    with gzip.open(path, "rb") as handle:
+        raw = handle.read(MAX_SEARCH_BYTES + 1)
+    if len(raw) > MAX_SEARCH_BYTES or not raw.endswith(b"\n"):
+        raise ValueError("Business search index is oversized or cut off")
+    return [json.loads(line) for line in raw[:-1].split(b"\n")]
+
+
 def base_module():
     import refresh_business_addresses
     return refresh_business_addresses
 
 
 def validate_municipal_source(value):
-    from municipal_business_addresses import SOURCES, trusted_url, json_bytes, LICENSE_URL, POLICY_URL
+    from municipal_business_addresses import MAX_BYTES, SOURCES, trusted_url, json_bytes, LICENSE_URL, POLICY_URL
     b = base_module()
     required = {"version", "sources", "coordinate_crs", "crs_basis", "publisher_crs_explicit", "source_revision"}
-    if not isinstance(value, dict) or set(value) != required or type(value["version"]) is not int or value["version"] != 1 or value["coordinate_crs"] != "OGC:CRS84" or value["crs_basis"] != "GeoJSON_default_CRS84" or value["publisher_crs_explicit"] is not False or not isinstance(value.get('source_revision'), str) or not b.HEX64.fullmatch(value["source_revision"]):
+    if not isinstance(value, dict) or set(value) != required or type(value["version"]) is not int or value["version"] != 1 or value["coordinate_crs"] != "OGC:CRS84" or (value["crs_basis"], value["publisher_crs_explicit"]) not in (("GeoJSON_default_CRS84", False), ("publisher_explicit_geographic_crs", True)) or not isinstance(value.get('source_revision'), str) or not b.HEX64.fullmatch(value["source_revision"]):
         raise ValueError("Invalid municipal source provenance")
     if not isinstance(value["sources"], list) or len(value["sources"]) != 2:
         raise ValueError("Both municipal sources are required")
     fields = {"dataset", "resource_id", "url", "format", "data_as_of", "retrieved_at", "bytes", "sha256", "metadata_sha256", "license_id", "license_url", "policy_url"}
-    for source, spec in zip(value["sources"], SOURCES.values(), strict=True):
+    for source, (key, spec) in zip(value["sources"], SOURCES.items(), strict=True):
         if not isinstance(source, dict) or set(source) != fields or source["dataset"] != spec["dataset"] or source["resource_id"] != spec["resource_id"] or source["format"] != spec["format"] or not trusted_url(source["url"], spec["resource_id"]):
             raise ValueError("Municipal source identity changed")
-        if source["license_id"] != "CC-BY-4.0" or source["license_url"] != LICENSE_URL or source["policy_url"] != POLICY_URL or type(source["bytes"]) is not int or not 1 <= source["bytes"] <= 8 * 1024 * 1024 or not all(isinstance(source.get(k), str) and b.HEX64.fullmatch(source[k]) for k in ("sha256", "metadata_sha256")):
+        if source["license_id"] != "CC-BY-4.0" or source["license_url"] != LICENSE_URL or source["policy_url"] != POLICY_URL or type(source["bytes"]) is not int or not 1 <= source["bytes"] <= MAX_BYTES[key] or not all(isinstance(source.get(k), str) and b.HEX64.fullmatch(source[k]) for k in ("sha256", "metadata_sha256")):
             raise ValueError("Municipal source evidence invalid")
         if source["retrieved_at"] is not None and not b.timestamp_valid(source["retrieved_at"]):
             raise ValueError("Invalid municipal retrieval date")
@@ -209,8 +228,8 @@ def write_snapshot(output, parcels, addresses, source, cadastre, counts, points,
     write_groups(addresses, "addresses", address_shards, address_entry)
     manifest = {"version": 2, "snapshot_id": snapshot_id, "generated_at": b.utc_now(), "source": source, "cadastre": cadastre, "municipal_source": provenance,
                 "counts": dict(counts), "shards": shards, "address_shards": address_shards}
-    for key, filename, value in (("parcel_index", "parcel-index.json", parcel_index), ("search_index", "search-index.json", search), ("points_index", "points-index.json", points), ("address_index", "address-index.json", address_index)):
-        payload = b.json_bytes(value)
+    for key, filename, value in (("parcel_index", "parcel-index.json", parcel_index), ("search_index", SEARCH_FILE, search), ("points_index", "points-index.json", points), ("address_index", "address-index.json", address_index)):
+        payload = search_payload(value) if key == "search_index" else b.json_bytes(value)
         if len(payload) > b.MAX_INDEX_BYTES:
             raise ValueError(f"Business {key} exceeds its index byte limit: {len(payload)}")
         b.write_new(directory / filename, payload)
@@ -276,10 +295,10 @@ def validate_snapshot(root, snapshot_id=None, *, pointer_override=None):
         if total_bytes > b.MAX_SNAPSHOT_BYTES:
             raise ValueError("Business v2 snapshot total byte limit exceeded")
         allowed.add(name)
-        return b.read_json(target, maximum)
+        return search_rows(target) if name == SEARCH_FILE else b.read_json(target, maximum)
     parcel_index = load(manifest["parcel_index"], "parcel-index.json", b.MAX_INDEX_BYTES)
     address_index = load(manifest["address_index"], "address-index.json", b.MAX_INDEX_BYTES)
-    search = load(manifest["search_index"], "search-index.json", b.MAX_INDEX_BYTES)
+    search = load(manifest["search_index"], SEARCH_FILE, b.MAX_INDEX_BYTES)
     points = load(manifest["points_index"], "points-index.json", b.MAX_POINTS_BYTES)
     if not isinstance(parcel_index, dict) or not isinstance(address_index, dict) or not isinstance(search, list) or not isinstance(points, dict) or len(search) > 2_000_000 or any(cid not in parcel_index or not b.valid_map_point(point) for cid, point in points.items()):
         raise ValueError("Invalid business v2 indices")

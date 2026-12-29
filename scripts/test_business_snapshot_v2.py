@@ -74,9 +74,10 @@ class BusinessSnapshotV2Tests(unittest.TestCase):
 
     def change_file(self, filename, change):
         path = self.directory / filename
-        value = json.loads(path.read_bytes())
+        lines = filename == v2.SEARCH_FILE
+        value = v2.search_rows(path) if lines else json.loads(path.read_bytes())
         change(value)
-        raw = base.json_bytes(value)
+        raw = v2.search_payload(value) if lines else base.json_bytes(value)
         path.write_bytes(raw)
         for group in ("shards", "address_shards"):
             if filename in self.manifest[group]:
@@ -100,10 +101,10 @@ class BusinessSnapshotV2Tests(unittest.TestCase):
         self.assertEqual(base.validate_snapshot(self.root), result)
 
     def test_address_only_evidence_never_contains_a_cadastral_identifier(self):
-        search = json.loads((self.directory / "search-index.json").read_bytes())
+        search = v2.search_rows(self.directory / v2.SEARCH_FILE)
         address_row = next(row for row in search if "address_id" in row)
         self.assertNotIn("cadastral_id", address_row)
-        self.change_file("search-index.json", lambda rows: next(row for row in rows if "address_id" in row).update({"cadastral_id": CID1}))
+        self.change_file(v2.SEARCH_FILE, lambda rows: next(row for row in rows if "address_id" in row).update({"cadastral_id": CID1}))
         with self.assertRaises(ValueError):
             v2.validate_snapshot(self.root)
 

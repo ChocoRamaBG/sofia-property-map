@@ -32,6 +32,8 @@ MAX_ADDRESS_BYTES = 64 * 1024 * 1024
 MAX_ALIAS_BYTES = 2 * 1024 * 1024
 MAX_FEATURES = 250000
 MAX_ALIAS_ROWS = 20000
+# The publisher offers each file either in a ZIP or as it is.
+MAX_BYTES = {"addresses": MAX_ADDRESS_BYTES, "aliases": MAX_ZIP_BYTES}
 SOURCES = {
     "addresses": {"dataset": "address_sofia-zip", "resource_id": "7b32c5f8-5f25-4b24-92f9-43e265275587", "format": "GeoJSON", "zip_name": "addresses.zip", "member": "address_sofia.geojson"},
     "aliases": {"dataset": "streets_names_new_old-zip", "resource_id": "c3ec6293-b1b0-48b7-98ae-9693ae7abd77", "format": "CSV", "zip_name": "street-renamings.zip", "member": "streets_names_new_old.csv"},
@@ -94,7 +96,7 @@ def trusted_url(url, resource_id=None):
         return False
     if resource_id is None:
         return parts.path == "/api/3/action/package_show" and parts.query in {"id=" + x["dataset"] for x in SOURCES.values()}
-    return not parts.query and re.fullmatch(r"/dataset/[a-f0-9-]{36}/resource/" + re.escape(resource_id) + r"/download/[a-z_]+\.zip", parts.path) is not None
+    return not parts.query and re.fullmatch(r"/dataset/[a-f0-9-]{36}/resource/" + re.escape(resource_id) + r"/download/[a-z_]+\.(?:zip|geojson|csv)", parts.path) is not None
 
 
 class _Redirect(HTTPRedirectHandler):
@@ -171,7 +173,8 @@ def capture_reference(cache, offline=False):
         api = "https://" + HOST + "/api/3/action/package_show?id=" + spec["dataset"]
         metadata = _read(cache / metadata_name, MAX_METADATA_BYTES) if offline else fetch_bytes(api, MAX_METADATA_BYTES)
         resource, as_of = package_resource(metadata, key)
-        payload = _read(cache / spec["zip_name"], MAX_ZIP_BYTES) if offline else fetch_bytes(resource["url"], MAX_ZIP_BYTES)
+        maximum = MAX_BYTES[key]
+        payload = _read(cache / spec["zip_name"], maximum) if offline else fetch_bytes(resource["url"], maximum)
         if isinstance(resource.get("size"), int) and resource["size"] != len(payload):
             raise ValueError("Municipal resource size does not match CKAN metadata")
         evidence = {"dataset": spec["dataset"], "resource_id": spec["resource_id"], "url": resource["url"], "format": spec["format"],
@@ -201,6 +204,10 @@ def capture_reference(cache, offline=False):
 
 
 def zip_member(payload, expected, maximum):
+    if not payload.startswith(b"PK"):
+        if not 1 <= len(payload) <= maximum:
+            raise ValueError("Municipal file exceeds its byte limit")
+        return payload
     with ZipFile(io.BytesIO(payload)) as archive:
         entries = archive.infolist()
         if len(entries) != 1 or entries[0].filename != expected or entries[0].is_dir() or entries[0].flag_bits & 1 or not 1 <= entries[0].file_size <= maximum:
@@ -224,9 +231,9 @@ class MunicipalReference:
 
 
 def load_reference(address_zip, aliases_zip, provenance=None):
-    address_zip = _read(address_zip, MAX_ZIP_BYTES) if isinstance(address_zip, (str, Path)) else address_zip
+    address_zip = _read(address_zip, MAX_ADDRESS_BYTES) if isinstance(address_zip, (str, Path)) else address_zip
     aliases_zip = _read(aliases_zip, MAX_ZIP_BYTES) if isinstance(aliases_zip, (str, Path)) else aliases_zip
-    if not isinstance(address_zip, bytes) or not isinstance(aliases_zip, bytes) or max(len(address_zip), len(aliases_zip)) > MAX_ZIP_BYTES:
+    if not isinstance(address_zip, bytes) or not isinstance(aliases_zip, bytes) or len(address_zip) > MAX_ADDRESS_BYTES or len(aliases_zip) > MAX_ZIP_BYTES:
         raise ValueError("Municipal ZIP input exceeds its byte limit")
     provenance = dict(provenance or {"version": 1, "source_revision": digest(address_zip + aliases_zip), "coordinate_crs": "OGC:CRS84", "crs_basis": "GeoJSON_default_CRS84", "publisher_crs_explicit": False, "sources": []})
     data = json.loads(zip_member(address_zip, SOURCES["addresses"]["member"], MAX_ADDRESS_BYTES))

@@ -114,6 +114,9 @@ class MunicipalReferenceTests(unittest.TestCase):
                 municipal.zip_member(zipped(name, b'{}'), 'address_sofia.geojson', 100)
         with self.assertRaises(ValueError):
             municipal.zip_member(zipped('address_sofia.geojson', b'x' * 101), 'address_sofia.geojson', 100)
+        self.assertEqual(municipal.zip_member(b'{}', 'address_sofia.geojson', 100), b'{}')
+        with self.assertRaises(ValueError):
+            municipal.zip_member(b'x' * 101, 'address_sofia.geojson', 100)
 
     def test_ckan_identity_license_resource_and_url_are_validated(self):
         spec = municipal.SOURCES['addresses']
