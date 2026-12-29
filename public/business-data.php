@@ -5,6 +5,7 @@ declare(strict_types=1);
 // association; it does not establish ownership or occupation of a parcel.
 const BUSINESS_MAX_FILE_BYTES = 10000000;
 const BUSINESS_MAX_INDEX_BYTES = 9500000;
+const BUSINESS_SEARCH_LINES = 'search-index.jsonl.gz';
 const BUSINESS_MAX_SHARD_BYTES = 1048576;
 const BUSINESS_MAX_MANIFEST_BYTES = 262144;
 const BUSINESS_MAX_DATASET_BYTES = 134217728;
@@ -180,7 +181,8 @@ function business_snapshot(): array {
     foreach (['matched_companies', 'matched_parcels', 'sofia_candidates'] as $key) if (!isset($data['counts'][$key]) || $data['counts'][$key] < ($data['version'] === 1 ? 1 : 0) || $data['counts'][$key] > BUSINESS_MAX_ROWS) throw new RuntimeException('Coverage required count invalid.');
     if ($data['counts']['matched_parcels'] > $data['counts']['matched_companies'] || $data['counts']['matched_companies'] > $data['counts']['sofia_candidates']) throw new RuntimeException('Coverage counts inconsistent.');
     business_descriptor($data['parcel_index'], 'parcel-index.json', BUSINESS_MAX_INDEX_BYTES);
-    business_descriptor($data['search_index'], 'search-index.json', BUSINESS_MAX_INDEX_BYTES);
+    $compressed = $data['version'] === 2 && ($data['search_index']['file'] ?? null) === BUSINESS_SEARCH_LINES;
+    business_descriptor($data['search_index'], $compressed ? BUSINESS_SEARCH_LINES : 'search-index.json', BUSINESS_MAX_INDEX_BYTES);
     if (!is_array($data['shards']) || count($data['shards']) < ($data['version'] === 1 ? 1 : 0) || count($data['shards']) > 512) throw new RuntimeException('Company shards invalid.');
     $bytes = strlen($raw) + $data['parcel_index']['bytes'] + $data['search_index']['bytes'];
     $descriptors = [$data['parcel_index'], $data['search_index']];
@@ -320,9 +322,27 @@ function business_address(array $snapshot): array {
     return ['address'=>['address_id'=>$id,'label'=>$entry['label'],'lat'=>$entry['lat'],'lng'=>$entry['lng']], 'companies'=>array_slice($companies,$offset,$limit),'total'=>$total,'offset'=>$offset,'limit'=>$limit,'has_more'=>$offset+$limit<$total];
 }
 
+// One company per line, compressed. The digest is checked before any line is read.
+function business_search_lines(array $snapshot): Generator {
+    $descriptor = $snapshot['search_index']; $path = $snapshot['directory'] . '/' . BUSINESS_SEARCH_LINES;
+    if (is_link($path) || !hash_equals($descriptor['sha256'], (string)hash_file('sha256', $path))) throw new RuntimeException('Search index integrity failed.');
+    $handle = gzopen($path, 'rb');
+    if ($handle === false) throw new RuntimeException('Search index unavailable.');
+    $rows = 0;
+    try {
+        while (($line = gzgets($handle, 4097)) !== false) {
+            if (substr($line, -1) !== "\n") throw new RuntimeException('Search record too large.');
+            if (++$rows > BUSINESS_MAX_ROWS) throw new RuntimeException('Search index row limit exceeded.');
+            yield business_json($line);
+        }
+        if ($rows !== $snapshot['counts']['matched_companies'] + $snapshot['counts']['address_only_companies']) throw new RuntimeException('Search index integrity failed.');
+    } finally { gzclose($handle); }
+}
+
 // Decode one bounded object at a time, rather than retaining a 9.5 MB JSON
 // array and its expanded PHP representation on the shared hosting account.
 function business_search_rows(array $snapshot): Generator {
+    if ($snapshot['search_index']['file'] === BUSINESS_SEARCH_LINES) { yield from business_search_lines($snapshot); return; }
     $descriptor = $snapshot['search_index']; $path = $snapshot['directory'] . '/search-index.json';
     $handle = fopen($path, 'rb');
     if ($handle === false || is_link($path)) throw new RuntimeException('Search index unavailable.');

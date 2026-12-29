@@ -125,8 +125,15 @@ def check_manifest(value: object, pointer_value: dict) -> dict:
     return value
 
 
+def search_file(manifest: dict) -> str:
+    """Snapshots published before the compressed index still have the plain one."""
+    evidence = manifest["search_index"]
+    compressed = manifest["version"] == 2 and isinstance(evidence, dict) and evidence.get("file") == "search-index.jsonl.gz"
+    return "search-index.jsonl.gz" if compressed else "search-index.json"
+
+
 def descriptors(manifest: dict) -> list[dict]:
-    result = [descriptor(manifest["parcel_index"], "parcel-index.json", MAX_INDEX_BYTES), descriptor(manifest["search_index"], "search-index.json", MAX_INDEX_BYTES)]
+    result = [descriptor(manifest["parcel_index"], "parcel-index.json", MAX_INDEX_BYTES), descriptor(manifest["search_index"], search_file(manifest), MAX_INDEX_BYTES)]
     if 'points_index' in manifest:
         result.append(descriptor(manifest['points_index'], 'points-index.json', MAX_INDEX_BYTES))
     if manifest['version'] == 2:
@@ -335,7 +342,7 @@ def main() -> None:
         ftp.mkd(directory)
         files = descriptors(manifest)
         for position, evidence in enumerate(files, 1):
-            maximum = MAX_INDEX_BYTES if evidence["file"] in ("parcel-index.json", "search-index.json", "points-index.json", "address-index.json") else MAX_SHARD_BYTES
+            maximum = MAX_INDEX_BYTES if evidence["file"] in ("parcel-index.json", "search-index.json", "search-index.jsonl.gz", "points-index.json", "address-index.json") else MAX_SHARD_BYTES
             payload = read_local(local / evidence["file"], maximum)
             if len(payload) != evidence["bytes"] or digest(payload) != evidence["sha256"]:
                 raise ValueError("Local business snapshot changed before upload")

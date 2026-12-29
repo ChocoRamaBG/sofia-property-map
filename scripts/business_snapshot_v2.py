@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 import csv
+import gzip
 from datetime import date
 import hashlib
 import json
@@ -14,6 +15,24 @@ ADDRESS_ID = re.compile(r"address-[a-f0-9]{24}")
 ADDRESS_SHARD = re.compile(r"addresses-[0-9]{3}\.json")
 REFERENCE_ID = re.compile(r"[a-zA-Z0-9._:-]{1,80}")
 METHODS = {"cadastre_address", "municipal_parcel", "municipal_address"}
+
+
+SEARCH_FILE = "search-index.jsonl.gz"
+MAX_SEARCH_BYTES = 64 * 1024 * 1024
+
+
+def search_payload(rows) -> bytes:
+    """One company per line, compressed: the host refuses files over 10 MB."""
+    b = base_module()
+    return gzip.compress(b"".join(b.json_bytes(row).strip() + b"\n" for row in rows), 9, mtime=0)
+
+
+def search_rows(path) -> list:
+    with gzip.open(path, "rb") as handle:
+        raw = handle.read(MAX_SEARCH_BYTES + 1)
+    if len(raw) > MAX_SEARCH_BYTES or not raw.endswith(b"\n"):
+        raise ValueError("Business search index is oversized or cut off")
+    return [json.loads(line) for line in raw[:-1].split(b"\n")]
 
 
 def base_module():
@@ -209,8 +228,8 @@ def write_snapshot(output, parcels, addresses, source, cadastre, counts, points,
     write_groups(addresses, "addresses", address_shards, address_entry)
     manifest = {"version": 2, "snapshot_id": snapshot_id, "generated_at": b.utc_now(), "source": source, "cadastre": cadastre, "municipal_source": provenance,
                 "counts": dict(counts), "shards": shards, "address_shards": address_shards}
-    for key, filename, value in (("parcel_index", "parcel-index.json", parcel_index), ("search_index", "search-index.json", search), ("points_index", "points-index.json", points), ("address_index", "address-index.json", address_index)):
-        payload = b.json_bytes(value)
+    for key, filename, value in (("parcel_index", "parcel-index.json", parcel_index), ("search_index", SEARCH_FILE, search), ("points_index", "points-index.json", points), ("address_index", "address-index.json", address_index)):
+        payload = search_payload(value) if key == "search_index" else b.json_bytes(value)
         if len(payload) > b.MAX_INDEX_BYTES:
             raise ValueError(f"Business {key} exceeds its index byte limit: {len(payload)}")
         b.write_new(directory / filename, payload)
@@ -276,10 +295,10 @@ def validate_snapshot(root, snapshot_id=None, *, pointer_override=None):
         if total_bytes > b.MAX_SNAPSHOT_BYTES:
             raise ValueError("Business v2 snapshot total byte limit exceeded")
         allowed.add(name)
-        return b.read_json(target, maximum)
+        return search_rows(target) if name == SEARCH_FILE else b.read_json(target, maximum)
     parcel_index = load(manifest["parcel_index"], "parcel-index.json", b.MAX_INDEX_BYTES)
     address_index = load(manifest["address_index"], "address-index.json", b.MAX_INDEX_BYTES)
-    search = load(manifest["search_index"], "search-index.json", b.MAX_INDEX_BYTES)
+    search = load(manifest["search_index"], SEARCH_FILE, b.MAX_INDEX_BYTES)
     points = load(manifest["points_index"], "points-index.json", b.MAX_POINTS_BYTES)
     if not isinstance(parcel_index, dict) or not isinstance(address_index, dict) or not isinstance(search, list) or not isinstance(points, dict) or len(search) > 2_000_000 or any(cid not in parcel_index or not b.valid_map_point(point) for cid, point in points.items()):
         raise ValueError("Invalid business v2 indices")
