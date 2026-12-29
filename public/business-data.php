@@ -66,9 +66,9 @@ function business_municipal_source($value): void {
         [$resource,$format,$filename] = $expected[$source['dataset']]; unset($expected[$source['dataset']]);
         $url = is_string($source['url']) ? parse_url($source['url']) : [];
         if ($source['resource_id'] !== $resource || $source['format'] !== $format || ($url['scheme'] ?? '') !== 'https' || ($url['host'] ?? '') !== 'urbandata.sofia.bg'
-            || !preg_match('~^/dataset/[a-f0-9-]{36}/resource/' . preg_quote($resource,'~') . '/download/' . $filename . '\.zip$~D', $url['path'] ?? '')
+            || !preg_match('~^/dataset/[a-f0-9-]{36}/resource/' . preg_quote($resource,'~') . '/download/' . $filename . '\.(?:zip|geojson|csv)$~D', $url['path'] ?? '')
             || isset($url['user']) || isset($url['pass']) || isset($url['port']) || isset($url['query']) || isset($url['fragment']) || ($source['data_as_of'] !== '' && !business_date($source['data_as_of']))
-            || ($source['retrieved_at'] !== null && !business_timestamp($source['retrieved_at'])) || !is_int($source['bytes']) || $source['bytes'] < 1 || $source['bytes'] > 8388608
+            || ($source['retrieved_at'] !== null && !business_timestamp($source['retrieved_at'])) || !is_int($source['bytes']) || $source['bytes'] < 1 || $source['bytes'] > ($format === 'GeoJSON' ? 67108864 : 8388608)
             || !is_string($source['sha256']) || !preg_match('/^[a-f0-9]{64}$/D',$source['sha256']) || !is_string($source['metadata_sha256']) || !preg_match('/^[a-f0-9]{64}$/D',$source['metadata_sha256'])
             || $source['license_id'] !== 'CC-BY-4.0' || $source['license_url'] !== 'https://creativecommons.org/licenses/by/4.0/' || $source['policy_url'] !== 'https://www.sofia.bg/bg/web/guest/urbanization-data') throw new RuntimeException('Municipal evidence invalid.');
     }
