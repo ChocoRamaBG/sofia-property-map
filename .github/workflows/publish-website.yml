@@ -52,6 +52,7 @@ jobs:
           php -l public/document-facts.php
           php -l public/planning-data.php
           php -l public/people-access.php
+          php -l public/company-register.php
           php -l public/boundary-data.php
           php -l public/parcel-catalogue.php
           php -l public/business-data.php
@@ -68,6 +69,7 @@ jobs:
           python scripts/test_planning_registers.py
           python scripts/test_planning_api.py
           python scripts/test_people_access.py
+          python scripts/test_company_register.py
           pnpm run build
       - name: Stage compatible read-only PHP APIs
         if: ${{ inputs.api_only == true }}

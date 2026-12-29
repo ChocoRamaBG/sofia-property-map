@@ -211,7 +211,7 @@ function development_entities(array $fields, array $roles): array {
             // Retain allowlisted incorporated companies/public organizations.
             // Sole traders and unincorporated partnerships are not treated as
             // legal entities; personal applicants/contacts stay excluded.
-            if (preg_match('/(?:["„“«]([^"„“»«]{2,160})["“»]\s*((?:ЕООД|ООД|ЕАД|АД|КД|СД))(?=$|[\s,;.]))/iu', $segment, $match)) {
+            if (preg_match('/(?:["„“”«]([^"„“”»«]{2,160})["“”»]\s*((?:ЕООД|ООД|ЕАД|АД|КД|СД))(?=$|[\s,;.]))/iu', $segment, $match)) {
                 $name = '„' . trim($match[1]) . '“ ' . $match[2];
             } elseif (preg_match('/^[\p{L}\p{N} .„“"\-–&()]{2,160}\s(?:ЕООД|ООД|ЕАД|АД|КД|СД)$/iu', $segment)) {
                 $name = $segment;
