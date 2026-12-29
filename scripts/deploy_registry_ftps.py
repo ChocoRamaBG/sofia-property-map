@@ -27,6 +27,7 @@ from build_registry_snapshot import (
     validate_imports, validate_snapshot, validate_sources, write_atomic,
 )
 from registry_facets import REFERENCE_FORMAT, build_filter_facets, validate_filter_facets
+from site_news import record, registry_update
 
 PRIVATE = CITY.private
 # Only a city added after launch can start without any hosted register data.
@@ -345,6 +346,23 @@ def publish_v1(ftp: FTP_TLS, candidate: bytes, current: bytes) -> None:
             ftp.delete(temporary)
 
 
+def index_meaning(payload: bytes) -> dict:
+    """What visitors can find with an index, without its dates and file positions."""
+    index = parse_json(payload)
+    facets = index.get("filter_facets") or {}
+    values = facets.get("values", [])
+    return {"format": index.get("reference_format"), "facets": {key: value for key, value in facets.items() if key != "values"}, "sources": [row["code"] for row in index["sources"]],
+            "parcels": {plot: sorted([reference[0], reference[1], values[reference[3]] if len(reference) > 3 else None] for reference in entry["documents"]) for plot, entry in index["parcels"].items()}}
+
+
+def same_index(ftp: FTP_TLS, manifest: dict, candidate: bytes) -> bool:
+    """New reading rules must be published even when the registers did not change."""
+    hosted = read_remote(ftp, f"{SNAPSHOT_ROOT}/{manifest['snapshot_id']}/index.json", MAX_INDEX_BYTES)
+    if digest(hosted) != manifest["index"]["sha256"]:
+        raise ValueError("Hosted register index failed its SHA-256 check")
+    return index_meaning(hosted) == index_meaning(candidate)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("fetch", "publish"))
@@ -402,6 +420,11 @@ def main():
             candidate_observation = next_documents[(observation["source_code"], observation["document_hash"])]
             if candidate_observation["raw_fields"] != observation["raw_fields"] or set(candidate_observation["cadastral_ids"]) != set(observation["cadastral_ids"]):
                 raise ValueError("Candidate would alter the content of an earlier register observation")
+        update = registry_update(previous_snapshot["documents"], next_snapshot["documents"]) if previous_snapshot["documents"] else None
+        if payloads is not None and remote == ACTIVE_REMOTE and before == after and same_index(ftp, parse_json(current), payloads["index.json"]):
+            record(ftp, "registry", None)
+            print("Nothing has changed; the active snapshot stays")
+            return
         if payloads is not None:
             ensure_snapshot_root(ftp)
             directory = f"{SNAPSHOT_ROOT}/{manifest['snapshot_id']}"
@@ -414,6 +437,7 @@ def main():
                     raise ValueError("Uploaded immutable snapshot file failed SHA-256 verification")
             publish_pointer(ftp, manifest_payload, remote, current)
             print(f"Published version-2 snapshot: {len(next_snapshot['documents'])} observations in {len(manifest['documents'])} bounded shards; previous active snapshot retained privately")
+            record(ftp, "registry", update)
         else:
             publish_v1(ftp, candidate, current)
             print(f"Published version-1 snapshot: {len(next_snapshot['documents'])} observations; previous snapshot retained privately")

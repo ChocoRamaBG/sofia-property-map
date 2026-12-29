@@ -11,6 +11,11 @@ on:
         options: [all, burgas, pleven]
         default: all
   workflow_call:
+    inputs:
+      registers_only:
+        description: 'Publish only the construction registers, not plots and boundaries'
+        type: boolean
+        default: false
     secrets:
       FTP_HOST:
         required: true
@@ -116,7 +121,10 @@ jobs:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USER }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          REGISTERS_ONLY: ${{ inputs.registers_only || false }}
         run: |
-          python scripts/deploy_cadastre_ftps.py publish --input seed/city/cadastre --previous seed/city/previous-cadastre.json
-          python scripts/deploy_boundary_ftps.py publish --input seed/city/boundaries --previous seed/city/previous-boundaries.json
+          if [ "$REGISTERS_ONLY" != true ]; then
+            python scripts/deploy_cadastre_ftps.py publish --input seed/city/cadastre --previous seed/city/previous-cadastre.json
+            python scripts/deploy_boundary_ftps.py publish --input seed/city/boundaries --previous seed/city/previous-boundaries.json
+          fi
           python scripts/deploy_registry_ftps.py publish --input seed/city/registry --previous seed/city/previous-registry.json

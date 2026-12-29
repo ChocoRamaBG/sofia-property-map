@@ -29,6 +29,7 @@ This is a static React/Vite frontend with a PHP JSON API and MySQL database for 
 ## Hosting
 
 - Target InfinityFree's static-file, PHP, and MySQL environment. Do not add Base44 auth, entities, or deploy dependencies.
+- The user authorized weekly checks on GitHub (29.12.2026), publishing only real differences, with a "What's new" list and an issue when an update fails. Keep names out of the news files and issues.
 - The user authorized monthly GitHub Actions parsing and verified FTPS deployment of a prepared private register dataset. GitHub performs the parsing; hosted PHP reads the completed file. Do not simulate cron by calling public write URLs or expose a SQL importer.
 - Keep the public PHP API read-only. MySQL retains coordinate data and the original imported observations. New register evidence lives in immutable private/registry-snapshots/ directories selected by private/registry-active.json; private/registry-data.json is the original fallback. Legacy workbook coordinates remain a fallback only. When the complete boundary v2 parcel catalogue is active, its source-observed ID set and strictly verified interior points drive current map/search/meta independently of MySQL; no coordinate SQL import is required for new official parcels.
 - A refresh must match each register's stated row total and finish all three core sources before publication. Merge observations by source/document hash without deleting earlier evidence. Preserve legacy certificate evidence separately, with an unknown snapshot date where none is recorded.

@@ -21,6 +21,7 @@ from uuid import uuid4
 from city_profiles import CITY, PRIVATE_ROOT, ensure_city_directory
 from deploy_site_ftps import read_remote
 from planning_registers import MAX_FILE_BYTES
+from site_news import growth_update, record
 
 PRIVATE = CITY.private
 KIND = "planning"  # Also used for the company register, which all cities share.
@@ -67,6 +68,7 @@ def main() -> None:
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--kind", choices=["planning", "company", "addresses"], default=KIND)
     args = parser.parse_args()
+    news = "companies" if args.kind == "addresses" else "planning"
     kind, private = args.kind, PRIVATE_ROOT if args.kind == "company" else PRIVATE
     active_path, snapshots = f"{private}/{kind}-active.json", f"{private}/{kind}-snapshots"
     manifest, manifest_payload, pointer_payload, files = read_candidate(args.input, kind)
@@ -93,6 +95,8 @@ def main() -> None:
             previous = json.loads(hosted)
             if active["snapshot_id"] == manifest["snapshot_id"]:
                 print("Nothing has changed")
+                if kind != "company":
+                    record(ftp, news, None)
                 return
         check_continuity(previous, manifest)
         if f"{kind}-snapshots" not in names:
@@ -118,6 +122,8 @@ def main() -> None:
         if read_remote(ftp, active_path, 1024) != pointer_payload:
             raise ValueError("The planning pointer was not activated")
         print(f"Published {kind} snapshot {manifest['snapshot_id']}")
+        if kind != "company":
+            record(ftp, news, growth_update(previous, manifest))
 
 
 if __name__ == "__main__":

@@ -51,6 +51,7 @@ jobs:
           php -l public/project-scale.php
           php -l public/document-facts.php
           php -l public/planning-data.php
+          php -l public/news.php
           php -l public/people-access.php
           php -l public/company-register.php
           php -l public/city-businesses.php
@@ -68,6 +69,7 @@ jobs:
           python scripts/test_project_scale_php.py
           python scripts/test_document_facts.py
           python scripts/test_planning_registers.py
+          python scripts/test_site_news.py
           python scripts/test_planning_api.py
           python scripts/test_people_access.py
           python scripts/test_company_register.py
