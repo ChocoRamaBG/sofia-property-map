@@ -68,6 +68,10 @@ Permits name private persons as clients. `public/people-access.php` replaces the
 
 The password is the repository secret `NAMES_PASSWORD` (12 characters or more, different from the hosting password). **Publish website** stores only its hash in `/htdocs/private/people-access.php`; run it again after changing the secret, which also ends open sessions. Without the secret nobody can see the names. Five wrong attempts from one address pause signing in for 15 minutes.
 
+## Several documents on one plot
+
+The plot panel opens one document at a time, with a button for each. On the map every document of the open plot is a pin joined to the plot by a line; a pin opens its document. With a filter only the documents that answer it are shown and pinned, and one button reveals the others. The Act 16 and visa status always covers the whole plot.
+
 ## Map and search filters
 
 The filter panel is identical in every city: one row for each document type (any, has, lacks), with an issue period under a required type, then kind of project, land area and cadastral attributes. A register that a city does not publish stays visible as having no data. Rows combine with `match=all`; older links with `match=any`, `no_records`, a stated district or a shared date range still work. Plot details name only companies stated as client or construction supervisor (`companies` on each document), never natural persons.

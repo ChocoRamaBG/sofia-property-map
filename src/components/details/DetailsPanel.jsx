@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy, FileText, Info, Link2, Loader2, MapPin, X, Star } from 'lucide-react';
 import { CITY } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
@@ -6,13 +6,14 @@ import { displayDate, fieldLabel, fieldValue, REGISTER_COLORS } from '@/lib/regi
 import { realEstateApi } from '@/api/realEstateApi';
 import CadastralSummary from '@/components/details/CadastralSummary';
 import '@/components/map/MyPlots.css';
+import PlotDocuments from './PlotDocuments';
 import PlotSummary from './PlotSummary';
 import DocumentCompanies from './DocumentCompanies';
 import DocumentFacts from './DocumentFacts';
 import PlanningRecords, { PlanningLimits } from './PlanningRecords';
 import PlotAddress from './PlotAddress';
 import { officialPage } from '@/lib/planning';
-import { documentMatches, documentOrder, withoutRepeats } from '@/lib/documentFacts';
+import { answeringDocuments, plotDocuments } from '@/lib/plotDocuments';
 import DocumentTypeIcon from '@/components/DocumentTypeIcon';
 import RegisteredBusinesses from './RegisteredBusinesses';
 import ParcelCatalogueStatus from './ParcelCatalogueStatus';
@@ -133,18 +134,19 @@ function CertificateStatus({ documents, sources, lang, t, onOpenSource }) {
   </section>;
 }
 
-export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackToActivity, closeOnEscape = false, filters, onFindCompany, inMyPlots = false, onToggleMyPlot }) {
+export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackToActivity, closeOnEscape = false, filters, onFindCompany, inMyPlots = false, onToggleMyPlot, documentId = null, onDocumentSelect, onDocumentsChange }) {
   const { t, lang } = useI18n();
   const [state, setState] = useState({ key: null, loading: false, data: null, error: null });
   const [copied, setCopied] = useState(false);
-  const sourceSections = useRef({});
+  const [showAll, setShowAll] = useState(false);
+  const sectionRef = useRef(null);
   const scrollArea = useRef(null);
   const heading = useRef(null);
   const key = parcel?.cadastral_id || null;
   useEffect(() => {
     if (!key) { setState({ key: null, loading: false, data: null, error: null }); return undefined; }
     let active = true;
-    setState({ key, loading: true, data: null, error: null }); setCopied(false);
+    setState({ key, loading: true, data: null, error: null }); setCopied(false); setShowAll(false);
     scrollArea.current?.scrollTo({ top: 0 });
     heading.current?.focus({ preventScroll: true });
     realEstateApi.plot(key).then((data) => { if (active) setState({ key, loading: false, data, error: null }); }).catch((error) => { if (active) setState({ key, loading: false, data: null, error: error.message }); });
@@ -157,22 +159,35 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
   }
   async function copyId() { try { await navigator.clipboard.writeText(key); setCopied(true); window.setTimeout(() => setCopied(false), 1600); } catch { /* Clipboard availability depends on the browser context. */ } }
   function goToSource(code) {
-    const section = sourceSections.current[code];
-    if (!section) return;
-    section.open = true;
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    section.querySelector('summary')?.focus({ preventScroll: true });
+    const item = items.find((entry) => entry.source.code === code) || all.find((entry) => entry.source.code === code);
+    if (!item) return;
+    if (!items.includes(item)) setShowAll(true);
+    onDocumentSelect?.(item.id);
+    sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('plot-documents-title')?.focus({ preventScroll: true });
   }
-  if (!parcel) return null;
   const currentData = state.key === key ? state.data : null;
+  const all = useMemo(() => plotDocuments(currentData?.sources, filters), [currentData, filters]);
+  const items = useMemo(() => (showAll ? all : answeringDocuments(all)), [all, showAll]);
+  const active = items.find((item) => item.id === documentId) || items[0];
+  useEffect(() => { onDocumentsChange?.({ key, items }); }, [key, items, onDocumentsChange]);
+  // A pin on the map opens its document here.
+  useEffect(() => {
+    const top = documentId && sectionRef.current?.getBoundingClientRect().top;
+    const area = scrollArea.current?.getBoundingClientRect();
+    if (area && Number.isFinite(top) && (top < area.top || top > area.bottom - 160)) sectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [documentId]);
+  if (!parcel) return null;
   const plot = currentData?.plot || parcel;
-  const sources = [...(currentData?.sources || [])].map((source) => ({
-    ...source,
-    documents: withoutRepeats(source.documents || []).sort((a, b) =>
-      documentOrder(source.code, filters)(a, b)
-      || String(b.snapshot_date || '').localeCompare(String(a.snapshot_date || ''))
-      || String(a.record_key || '').localeCompare(String(b.record_key || ''), lang)),
-  })).sort((a, b) => (SOURCE_ORDER[a.code] ?? 9) - (SOURCE_ORDER[b.code] ?? 9));
+  // Registers with only the documents in view, the most relevant first.
+  const bySource = (list) => [...(currentData?.sources || [])].map((source) => ({ ...source, documents: list.filter((item) => item.source === source).map((item) => item.document) }))
+    .filter((source) => source.documents.length).sort((a, b) => (SOURCE_ORDER[a.code] ?? 9) - (SOURCE_ORDER[b.code] ?? 9));
+  const sources = bySource(all);
+  // A register without an answer keeps its documents: Act 16 exists also when only permits are filtered.
+  const focused = bySource(all.filter((item) => items.includes(item) || !items.some((other) => other.type === item.type)));
+  const visible = bySource(items);
+  // The client is the one of the open permit; supervision comes from Act 16.
+  const parties = active?.type === 'building_permits' ? bySource(all.filter((item) => item === active || item.type !== 'building_permits')) : focused;
   const count = sources.reduce((total, source) => total + (source.documents?.length || 0), 0);
   const certificateDocuments = sources.filter((source) => source.code.startsWith('exploitation_certificates')).flatMap((source) => source.documents || []);
   const locationAvailable = plot.lat != null && plot.lng != null;
@@ -200,20 +215,15 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
         {state.loading || state.key !== key ? <div className="details-loading"><Loader2 size={24} className="animate-spin" /><span>{t('panel.loading')}</span></div> : state.error ? <div className="details-error" role="alert">{t('panel.loadError')}<p>{state.error}</p></div> : <>
           {plot.catalogue_status === 'not_in_latest_snapshot' && <ParcelCatalogueStatus status={plot.catalogue_status} source={plot.catalogue_source} lang={lang} />}
           <PlotAddress cadastre={currentData?.cadastre} sources={sources} plot={plot} />
+          {active && <PlotDocuments items={items} total={all.length} active={active} onSelect={(id) => onDocumentSelect?.(id)} showAll={showAll} onShowAll={setShowAll} sectionRef={sectionRef}>
+            <RegisterDocument key={active.id} source={active.source} document={active.document} lang={lang} t={t} matched={active.matched} links={currentData?.document_links} />
+          </PlotDocuments>}
           <PlanningLimits records={currentData?.planning} />
-          <PlotSummary cadastre={currentData?.cadastre} sources={sources} planning={currentData?.planning} onOpenSource={goToSource} />
-          {sources.length > 0 && <DocumentCompanies sources={sources} links={currentData?.document_links} access={currentData?.people_access} onAccessChange={refreshPlot} onFindCompany={onFindCompany} onOpenSource={goToSource} />}
+          <PlotSummary cadastre={currentData?.cadastre} sources={focused} planning={currentData?.planning} onOpenSource={goToSource} />
+          {visible.length > 0 && <DocumentCompanies sources={parties} links={currentData?.document_links} access={currentData?.people_access} onAccessChange={refreshPlot} onFindCompany={onFindCompany} onOpenSource={goToSource} />}
           {myPlotButton}
           <PlanningRecords key={key} records={currentData?.planning} />
-          <div className="record-summary"><h3>{t('panel.allAvailableRecords')}</h3><span>{t('panel.recordsCount', { n: count })}</span></div>
-          {count > 0 && <p className="record-versions-note">{t('panel.recordVersions')}</p>}
           {sources.length === 0 && <div className="no-records"><FileText size={25} /><p>{t('panel.noRecords')}</p><a href={CITY.registerUrl} target="_blank" rel="noreferrer">{t('panel.openSource')}<ArrowUpRight size={14} /></a></div>}
-          <div className="source-cards">{sources.map((source) => <details className="source-card source-card-disclosure" key={source.code} open={source.documents.some((document) => documentMatches(source.code, document, filters)) || undefined} ref={(element) => { sourceSections.current[source.code] = element; }} style={{ '--source-color': sourceColor(source.code) }}>
-            <summary className="source-disclosure-heading"><span><strong>{sourceShortLabel(source, lang, t)}</strong><small>{t('panel.recordsCount', { n: source.documents?.length || 0 })}</small></span><ChevronDown size={17} aria-hidden="true" /></summary>
-            <div className="source-card-header"><div className="source-card-kind-row"><span className="source-kind">{t(`source.${source.code}`) === `source.${source.code}` ? sourceLabel(source, lang) : t(`source.${source.code}`)}</span><span className="source-record-count">{t('panel.recordsCount', { n: source.documents?.length || 0 })}</span></div><h4>{sourceLabel(source, lang)}</h4><p>{source.snapshot_date ? t('dataset.snapshot', { date: displayDate(source.snapshot_date, lang) }) : t('dataset.dateUnknown')}</p><a href={source.source_url} target="_blank" rel="noreferrer">{t('panel.openSource')}<ArrowUpRight size={15} /></a></div>
-            {source.documents?.[0] && <RegisterDocument source={source} document={source.documents[0]} lang={lang} t={t} matched={documentMatches(source.code, source.documents[0], filters)} links={currentData?.document_links} />}
-            {source.documents.length > 1 && <details className="source-additional-records"><summary>{lang === 'bg' ? 'Още записи от този регистър' : 'More records from this register'}<span>{source.documents.length - 1}</span><ChevronDown size={15} aria-hidden="true" /></summary>{source.documents.slice(1).map((document) => <details className="register-record-disclosure" key={document.id}><summary><DocumentTypeIcon type={source.code} size={15} /><span><strong>{recordTitle(source, document, lang, t)}</strong><small>{document.issued_at ? displayDate(document.issued_at, lang) : t('dataset.dateUnknown')}</small></span><ChevronDown size={15} aria-hidden="true" /></summary><RegisterDocument source={source} document={document} lang={lang} t={t} hideHeading matched={documentMatches(source.code, document, filters)} links={currentData?.document_links} /></details>)}</details>}
-          </details>)}</div>
           {CITY.companyAddresses && <RegisteredBusinesses cadastralId={key} lang={lang} />}
           {count > 0 && <details className="details-more"><summary>{lang === 'bg' ? 'Адрес и описание на строежите' : 'Address and project descriptions'}<ChevronDown size={17} aria-hidden="true" /></summary>
           <section className="property-overview">
