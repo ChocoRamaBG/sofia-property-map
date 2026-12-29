@@ -34,7 +34,7 @@ jobs:
       - name: Install the shared readers
         run: python -m pip install -r scripts/requirements-boundaries.txt
       - name: Check the matching rules
-        run: python scripts/test_company_register.py
+        run: python scripts/test_company_register.py && python scripts/test_register_archive.py
       - name: Fetch the current register extract
         run: |
           git clone -q --depth 1 --filter=blob:none --sparse https://github.com/ChocoRamaBG/register-of-outpatient-care-facilities-and-hospices "$RUNNER_TEMP/extract"

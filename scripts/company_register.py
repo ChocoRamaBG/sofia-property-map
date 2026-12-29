@@ -40,9 +40,9 @@ def town(value: str) -> str:
     return found[1] if found else ""
 
 
-def companies(folder: Path, stats: Counter) -> dict[str, tuple]:
+def companies(folder: Path, stats: Counter, archive=()) -> dict[str, tuple]:
     csv.field_size_limit(16 * 1024 * 1024)
-    result = {}
+    result, seen = {}, set()
     files = sorted(path for path in folder.iterdir() if CSV_NAME.fullmatch(path.name))
     if not files:
         raise ValueError("The extract has no files")
@@ -52,12 +52,18 @@ def companies(folder: Path, stats: Counter) -> dict[str, tuple]:
                 stats["rows"] += 1
                 form = FORMS.get(" ".join((row.get("Правна форма") or "").split()).lower())
                 uic, name = (row.get("ЕИК/ПИК") or "").strip(), safe_text(row.get("Фирма/Наименование"), 200)
+                seen.add(uic)
                 if not form or not valid_uic(uic) or not name or not name_key(name):
                     stats["left out"] += 1
                     continue
                 item = (as_of_date(row.get("Състояние към дата")), name, form, town(row.get("Населено място")))
                 if uic not in result or item[0] > result[uic][0]:
                     result[uic] = item
+    for row in archive:  # Older official entries, only for companies the extract does not have.
+        uic, name = row["ЕИК/ПИК"], row["Фирма/Наименование"]
+        if uic not in seen and name_key(name):
+            result[uic] = (as_of_date(row["Състояние към дата"]), name, FORMS[row["Правна форма"].lower()], town(row["Населено място"]))
+            stats["from the archive"] += 1
     stats["companies"] = len(result)
     return result
 
@@ -81,7 +87,8 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     stats = Counter()
-    items = companies(args.source, stats)
+    from register_archive import rows as archive_rows
+    items = companies(args.source, stats, archive_rows())
     if len(items) < MINIMUM:
         raise ValueError("The extract is incomplete")
     files = build(items, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))

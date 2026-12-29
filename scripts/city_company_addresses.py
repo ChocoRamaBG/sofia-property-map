@@ -86,20 +86,26 @@ def reference(rows, stats: Counter) -> tuple[dict, dict, dict]:
     return streets, blocks, stated
 
 
-def companies(folder: Path, stats: Counter) -> dict[str, dict]:
+def companies(folder: Path, stats: Counter, archive=()) -> dict[str, dict]:
     csv.field_size_limit(16 * 1024 * 1024)
     town = re.compile(rf"(?:гр\.?\s*)?{TOWNS[CITY.key]}(?:\s*,\s*п\.?\s*к\.?\s*[^,]{{1,12}})?")
-    result = {}
+    result, seen = {}, set()
     for path in sorted(path for path in folder.iterdir() if CSV_NAME.fullmatch(path.name)):
         with path.open(encoding="utf-8-sig", newline="") as handle:
             for row in csv.DictReader(handle):
                 form = " ".join((row.get("Правна форма") or "").split())
                 uic, name = (row.get("ЕИК/ПИК") or "").strip(), safe_text(row.get("Фирма/Наименование"), 200)
+                seen.add(uic)  # Also when it has since moved to another town.
                 if form.lower() not in FORMS or not valid_uic(uic) or not name or not town.fullmatch(clean(row.get("Населено място")).lower()):
                     continue
                 item = {"uic": uic, "name": name, "legal_form": form, "activity": safe_text(row.get("Предмет на дейност"), 400, True), "as_of": as_of_date(row.get("Състояние към дата")), "raw": clean(row.get("Адрес"))}
                 if uic not in result or item["as_of"] > result[uic]["as_of"]:
                     result[uic] = item
+    for row in archive:  # Older official entries, only for companies the extract does not have.
+        uic = row["ЕИК/ПИК"]
+        if uic not in seen and town.fullmatch(clean(row["Населено място"]).lower()):
+            result[uic] = {"uic": uic, "name": row["Фирма/Наименование"], "legal_form": row["Правна форма"], "activity": "", "as_of": as_of_date(row["Състояние към дата"]), "raw": row["Адрес"]}
+            stats["companies from the archive"] += 1
     stats["companies in the city"] = len(result)
     return result
 
@@ -160,7 +166,8 @@ def main() -> None:
         raise SystemExit("PERMITS_CITY must be burgas or pleven, with a full source commit")
     stats = Counter()
     streets, blocks, stated = reference(parcels(args.archives / f"{CITY.source_key(0)}.zip"), stats)
-    linked = link(companies(args.source, stats), streets, blocks, stated, stats)
+    from register_archive import rows as archive_rows
+    linked = link(companies(args.source, stats, archive_rows()), streets, blocks, stated, stats)
     for name, count in stats.items():
         print(f"{name}: {count}", flush=True)
     if stats["linked companies"] < 500:
