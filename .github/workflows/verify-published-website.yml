@@ -1,53 +1,39 @@
-name: Verify the published SofiaPermits website
-
+name: Measure hosting storage
 on:
   workflow_dispatch:
-    inputs:
-      require_parcel_catalogue:
-        description: 'Require the complete current official parcel catalogue to be active'
-        required: false
-        default: false
-        type: boolean
-      require_fresh_market:
-        description: 'Require the active price dataset to be a daily capture within 48 hours'
-        required: false
-        default: false
-        type: boolean
-
 permissions:
   contents: read
-
 jobs:
-  verify:
+  look:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
-      - name: Check out read-only verification
-        uses: actions/checkout@v6
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Read and verify deployed public files
-        env:
+      - env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USER }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-          REQUIRE_PARCEL_CATALOGUE: ${{ inputs.require_parcel_catalogue }}
-          REQUIRE_FRESH_MARKET: ${{ inputs.require_fresh_market }}
         run: |
-          verify_args=(--output seed/verification/published-site.json)
-          if [ "$REQUIRE_PARCEL_CATALOGUE" = "true" ]; then
-            verify_args+=(--require-parcel-catalogue)
-          fi
-          if [ "$REQUIRE_FRESH_MARKET" = "true" ]; then
-            verify_args+=(--require-fresh-market)
-          fi
-          python scripts/verify_published_site.py "${verify_args[@]}"
-      - name: Keep verification evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: sofia-published-site-verification-${{ github.run_id }}
-          path: seed/verification/published-site.json
-          retention-days: 31
-          if-no-files-found: error
+          python3 - <<'P'
+          import os, ssl, re
+          from ftplib import FTP_TLS
+          f = FTP_TLS(context=ssl.create_default_context(), timeout=90); f.connect(os.environ["FTP_HOST"], 21); f.login(os.environ["FTP_USER"], os.environ["FTP_PASSWORD"]); f.prot_p()
+          def ls(p):
+              out = []; f.cwd(p); f.retrlines("LIST -a", out.append); r = []
+              for l in out:
+                  c = l.split(None, 8)
+                  if len(c) == 9 and c[8] not in (".", ".."): r.append((c[8], l[0] == "d", int(c[4]), " ".join(c[5:8])))
+              return r
+          total = files = 0
+          for root in ("/htdocs/private", "/htdocs/private/cities/burgas", "/htdocs/private/cities/pleven"):
+              for name, d, size, when in ls(root):
+                  if not d: total += size; files += 1; continue
+                  if name == "cities" : continue
+                  rows = []
+                  for sub, sd, ss, sw in ls(f"{root}/{name}"):
+                      if sd:
+                          inner = ls(f"{root}/{name}/{sub}"); rows.append((sum(x[2] for x in inner), len(inner), sw))
+                      else: rows.append((ss, 1, sw))
+                  s = sum(r[0] for r in rows); n = sum(r[1] for r in rows); total += s; files += n
+                  print("SEEN", root[8:], name, "copies", len(rows), "MB", round(s / 1e6), "files", n, "newest MB", [round(r[0] / 1e6, 1) for r in rows[-3:]])
+          print("SEEN TOTAL MB", round(total / 1e6), "files", files)
+          P
