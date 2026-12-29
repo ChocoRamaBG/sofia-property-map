@@ -1,7 +1,8 @@
 import React from 'react';
-import { Building2, HardHat, Search, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, Building2, HardHat, Search, ShieldCheck } from 'lucide-react';
 import { CITY } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
+import { officialPage } from '@/lib/planning';
 import { displayDate, privateClients } from '@/lib/registerUi';
 import './DocumentCompanies.css';
 
@@ -24,14 +25,14 @@ function collect(sources, wanted) {
 }
 
 /** Who builds and who supervises. Both roles are always listed, also when unknown. */
-export default function DocumentCompanies({ sources, onFindCompany, onOpenSource }) {
+export default function DocumentCompanies({ sources, links, onFindCompany, onOpenSource }) {
   const { lang, pick } = useI18n();
   const clients = collect(sources, (company) => !isSupervisor(company));
   const supervisors = collect(sources, isSupervisor);
   const permits = sources.filter((source) => source.code.startsWith('building_permits'));
   const hasCertificate = sources.some((source) => source.code.startsWith('exploitation_certificates') && source.documents?.length);
   // The permit with the most named persons: adding permits up would count people twice.
-  const people = permits.flatMap((source) => (source.documents || []).map((document) => ({ code: source.code, ...document.private_clients })))
+  const people = permits.flatMap((source) => (source.documents || []).map((document) => ({ code: source.code, page: officialPage(links, source.code, document.record_key), ...document.private_clients })))
     .sort((a, b) => (b.count || 0) - (a.count || 0) || Number(Boolean(b.withheld)) - Number(Boolean(a.withheld)))[0];
   const persons = privateClients(people, lang);
   const noSupervisor = CITY.supervisors === false
@@ -47,7 +48,7 @@ export default function DocumentCompanies({ sources, onFindCompany, onOpenSource
     <h4><Building2 size={14} aria-hidden="true" />{pick('Възложител', 'Client')}</h4>
     {clients.length > 0 || persons ? <ul>{clients.map(row)}{persons && <li>
       <div><strong>{clients.length > 0 ? pick(`и ${persons.toLocaleLowerCase('bg')}`, `and ${persons.toLowerCase()}`) : persons}</strong><small>{pick('Имената са в официалния документ', 'The names are in the official document')}</small></div>
-      {onOpenSource && <button type="button" onClick={() => onOpenSource(people.code)}>{pick('Към документа', 'See document')}</button>}
+      {people.page ? <a href={people.page} target="_blank" rel="noreferrer">{pick('Към документа', 'See document')}<ArrowUpRight size={14} aria-hidden="true" /></a> : onOpenSource && <button type="button" onClick={() => onOpenSource(people.code)}>{pick('Към документа', 'See document')}</button>}
     </li>}</ul> : <p>{pick('Не е посочен в наличните документи.', 'Not named in the available documents.')}</p>}
     <h4><ShieldCheck size={14} aria-hidden="true" />{pick('Строителен надзор', 'Construction supervision')}</h4>
     {supervisors.length > 0 ? <ul>{supervisors.map(row)}</ul> : <p>{noSupervisor}</p>}

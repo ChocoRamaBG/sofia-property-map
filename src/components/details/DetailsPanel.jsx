@@ -196,8 +196,8 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
           {plot.catalogue_status === 'not_in_latest_snapshot' && <ParcelCatalogueStatus status={plot.catalogue_status} source={plot.catalogue_source} lang={lang} />}
           <PlotAddress cadastre={currentData?.cadastre} sources={sources} plot={plot} />
           <PlanningLimits records={currentData?.planning} />
-          <PlotSummary cadastre={currentData?.cadastre} sources={sources} onOpenSource={goToSource} />
-          {sources.length > 0 && <DocumentCompanies sources={sources} onFindCompany={onFindCompany} onOpenSource={goToSource} />}
+          <PlotSummary cadastre={currentData?.cadastre} sources={sources} planning={currentData?.planning} onOpenSource={goToSource} />
+          {sources.length > 0 && <DocumentCompanies sources={sources} links={currentData?.document_links} onFindCompany={onFindCompany} onOpenSource={goToSource} />}
           {myPlotButton}
           <PlanningRecords key={key} records={currentData?.planning} />
           <div className="record-summary"><h3>{t('panel.allAvailableRecords')}</h3><span>{t('panel.recordsCount', { n: count })}</span></div>

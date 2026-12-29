@@ -225,7 +225,8 @@ def notice_records(title: str, body: str, path: str, today: date, fallback: str)
         ids = plots(title, part) if single else plots(part)
         order = re.search(r"(?i)(?:заповед|зап\.|решение)[а-я ]{0,30}№\s*([0-9A-ZА-Я-]{1,20})\s*(?:/|от)\s*([0-3]?[0-9]\.[01]?[0-9]\.(?:19|20)[0-9]{2})", part if not single else title + " " + part)
         dated = written_date(order[2]) if order and kind not in ("plan-procedure", "visa-issued") else None
-        if dated and dated > today.isoformat():
+        # A much older order is only cited by the notice; it is not its subject.
+        if dated and (dated > today.isoformat() or day and int(day[:4]) - int(dated[:4]) > 2):
             dated = None
         result.append(record(REGISTER.get(kind, "orders"), kind, LABELS[kind], n=order[1] if dated else None, d=dated or day, x=plan_title(title + " " + part) if not kind.startswith("limit-") else "",
                              i="Община Бургас", p=regulated_plot(part) or regulated_plot(title), u=safe_link(path, fallback), ids=ids))

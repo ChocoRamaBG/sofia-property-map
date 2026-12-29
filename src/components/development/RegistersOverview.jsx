@@ -64,7 +64,7 @@ export default function RegistersOverview({ onShow, onShowPlans }) {
     })}</div>
     {state.meta.planning?.available && <>
       <h2 className="registers-subtitle">{pick('Планове, решения и ограничения', 'Plans, decisions and restrictions')}</h2>
-      <div className="registers-grid">{state.meta.planning.registers.map((row) => <article key={row.code} style={{ '--register-color': '#5a6fb0' }}>
+      <div className="registers-grid">{state.meta.planning.registers.filter((row) => row.records > 0).map((row) => <article key={row.code} style={{ '--register-color': '#5a6fb0' }}>
         <h2>{pick(row.label_bg, row.label_en)}</h2>
         <p>{pick(...(PLANS[row.code === 'plans' || row.code === 'orders' || row.code === 'control' ? `${CITY.key}-${row.code}` : row.code] || PLANS[row.code] || ['', '']))}</p>
         <dl className="registers-numbers">
@@ -75,6 +75,6 @@ export default function RegistersOverview({ onShow, onShowPlans }) {
         <div className="registers-actions">{row.listed && <button type="button" onClick={() => onShowPlans(row.code)}>{pick('Виж записите', 'See the records')}<ArrowRight size={15} aria-hidden="true" /></button>}<a href={row.source_url} target="_blank" rel="noreferrer">{pick('Официален регистър', 'Official register')}<ExternalLink size={13} aria-hidden="true" /></a></div>
       </article>)}</div>
     </>}
-    {missing.map((code) => <p className="registers-message" key={code}>{pick(`${NAMES[code][0]}: ${CITY.bg} не публикува такъв регистър.`, `${NAMES[code][1]}: ${CITY.en} does not publish this register.`)}</p>)}
+    {missing.map((code) => <p className="registers-message" key={code}>{code === 'projecting_visas' && CITY.key === 'burgas' ? pick('Визи за проектиране: Бургас няма отделен регистър. Обявените визи са в „Проекти, визи и процедури“.', 'Design visas: Burgas has no separate register. The announced visas are under “Projects, visas and procedures”.') : pick(`${NAMES[code][0]}: ${CITY.bg} не публикува такъв регистър.`, `${NAMES[code][1]}: ${CITY.en} does not publish this register.`)}</p>)}
   </div>;
 }

@@ -39,6 +39,10 @@ class CityPlanningTests(unittest.TestCase):
         self.assertTrue(row["p"].startswith("УПИ XXII-217, XXIV-216, кв.3"), row["p"])
         self.assertEqual(self.one("Уведомяваме Ви, че е изготвен проект за ПУП-ПРЗ за ПИ 07079.1.2")["d"], "2026-12-18")
 
+    def test_a_cited_old_decision_gives_no_date(self):
+        row = self.one("Уведомяваме Ви, че се открива процедура за принудително отчуждаване на ПИ 07079.1.2 по план, одобрен с Решение № 43-7/26.06.2018г.")
+        self.assertEqual((row.get("n"), row["d"]), (None, "2026-12-18"))
+
     def test_one_notice_with_several_orders(self):
         rows = notice("На основание чл.124б, ал.2 от ЗУТ, Община Бургас съобщава: - Със Заповед №3882/13.11.2026г. се разрешава да се изработи проект за ПУП-ПРЗ за ПИ 07079.1.2. - Със Заповед №3883/13.11.2026г. се разрешава да се изработи проект за ПУП-ПЗ за ПИ 07079.1.3")
         self.assertEqual([(row["n"], row["ids"]) for row in rows], [("3882", ["07079.1.2"]), ("3883", ["07079.1.3"])])
