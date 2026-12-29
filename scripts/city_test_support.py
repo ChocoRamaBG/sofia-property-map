@@ -80,7 +80,7 @@ def prepare_site(root: Path, snapshot: dict) -> dict:
     source, replaced = re.subn(r'\$pdo = new PDO\(\$dsn,.*?\n    \]\);', '$pdo = new FixturePDO();', source, count=1, flags=re.S)
     assert replaced == 1
     (root / 'api.php').write_text(source, encoding='utf-8')
-    for name in ('city.php', 'boundary-data.php', 'parcel-catalogue.php', 'planning-data.php', 'development-data.php', 'project-scale.php', 'document-facts.php'):
+    for name in ('city.php', 'boundary-data.php', 'parcel-catalogue.php', 'people-access.php', 'planning-data.php', 'development-data.php', 'project-scale.php', 'document-facts.php'):
         shutil.copyfile(ROOT / 'public' / name, root / name)
     (root / 'fixture.php').write_text(PDO_FIXTURE, encoding='utf-8')
     (root / 'private' / 'config.php').write_text("<?php return ['host'=>'fixture','database'=>'fixture','port'=>3306,'username'=>'fixture','password'=>'fixture'];", encoding='utf-8')
@@ -133,7 +133,7 @@ def publish_twice(case, build_again) -> None:
     """First and repeated publication write only inside the city's directory."""
     import deploy_boundary_ftps, deploy_cadastre_ftps, deploy_registry_ftps
     server = MemoryFtp()
-    for name in ('city.php', 'api.php', 'boundary-data.php', 'parcel-catalogue.php', 'planning-data.php'):
+    for name in ('city.php', 'api.php', 'boundary-data.php', 'parcel-catalogue.php', 'people-access.php', 'planning-data.php'):
         server.files['/htdocs/' + name] = (ROOT / 'public' / name).read_bytes()
 
     def run(module, *arguments):

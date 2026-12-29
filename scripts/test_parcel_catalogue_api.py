@@ -95,7 +95,7 @@ class FixtureStatement extends PDOStatement {
                 ? [['cadastral_id' => $id, 'lat' => 42.75, 'lng' => 23.45, 'document_count' => $id === '68134.100.900000' ? 1 : 0,
                     'has_building_permit' => 0, 'has_projecting_visa' => $id === '68134.100.900000' ? 1 : 0, 'has_exploitation_certificate' => 0]] : [];
         } elseif (str_contains($this->sql, 'OCTET_LENGTH(raw_fields)')) {
-            $raw = '{"Investor":"Investor One","Address":"Test street"}';
+            $raw = '{"Investor":"Investor One OOD","Address":"Test street"}';
             $this->rows = [['source_code' => 'building_permits', 'document_hash' => str_repeat('d', 64), 'record_key' => 'P-1', 'raw_bytes' => strlen($raw), 'raw_fields' => $raw]];
         } elseif (str_contains($this->sql, 'SELECT parcel_cadastral_id FROM parcel_documents')) $this->rows = [['parcel_cadastral_id' => '68134.100.2']];
         elseif (str_contains($this->sql, 'JOIN source_documents')) {
@@ -141,7 +141,7 @@ class ParcelCatalogueApiTests(unittest.TestCase):
         source, replaced = re.subn(r'\$pdo = new PDO\(\$dsn,.*?\n    \]\);', '$pdo = new FixturePDO();', source, count=1, flags=re.S)
         self.assertEqual(replaced, 1, 'Only the external connection constructor is substituted')
         (self.root / 'api.php').write_text(source, encoding='utf-8')
-        for name in ['city.php', 'boundary-data.php', 'parcel-catalogue.php', 'planning-data.php']: shutil.copyfile(ROOT / 'public' / name, self.root / name)
+        for name in ['city.php', 'boundary-data.php', 'parcel-catalogue.php', 'people-access.php', 'planning-data.php']: shutil.copyfile(ROOT / 'public' / name, self.root / name)
         (self.root / 'fixture.php').write_text(PDO_FIXTURE, encoding='utf-8')
         (self.private / 'config.php').write_text("<?php return ['host'=>'fixture','database'=>'fixture','port'=>3306,'username'=>'fixture','password'=>'fixture'];", encoding='utf-8')
 
@@ -254,10 +254,10 @@ class ParcelCatalogueApiTests(unittest.TestCase):
         self.assertEqual(self.viewport(record_types='no_records')['total'], 2)
 
     def test_phrase_search_constrains_new_ids_and_all_map_points(self):
-        result = self.viewport(search_terms=json.dumps(['Investor One']))
+        result = self.viewport(search_terms=json.dumps(['Investor One OOD']))
         self.assertEqual(result['total'], 1)
         self.assertEqual(result['items'][0]['cadastral_id'], '68134.100.2')
-        result = self.request(action='search', search_terms=json.dumps(['Investor One', '68134.100.2']), search_match='all')
+        result = self.request(action='search', search_terms=json.dumps(['Investor One OOD', '68134.100.2']), search_match='all')
         self.assertEqual(result['total'], 1)
 
     def test_area_and_cadastral_facets_combine_on_new_identifiers(self):

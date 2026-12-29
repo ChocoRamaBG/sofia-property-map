@@ -54,6 +54,12 @@ After changing these rules run **Publish SofiaPermits website**, then **Rebuild 
 
 "Has a permit, lacks Act 16" compares documents: Act 16 hides a plot only when it is not older than the permit and, for a building permit, is for a building too.
 
+## Names of private clients
+
+Permits name private persons as clients. `public/people-access.php` replaces them with their number in every public answer, and no search reads them, signed in or not. After a password the plot panel lists the names of that plot. An entry counts as an organization only when it is recognised as one; anything unclear is treated as a person.
+
+The password is the repository secret `NAMES_PASSWORD` (12 characters or more, different from the hosting password). **Publish website** stores only its hash in `/htdocs/private/people-access.php`; run it again after changing the secret, which also ends open sessions. Without the secret nobody can see the names. Five wrong attempts from one address pause signing in for 15 minutes.
+
 ## Map and search filters
 
 The filter panel is identical in every city: one row for each document type (any, has, lacks), with an issue period under a required type, then kind of project, land area and cadastral attributes. A register that a city does not publish stays visible as having no data. Rows combine with `match=all`; older links with `match=any`, `no_records`, a stated district or a shared date range still work. Plot details name only companies stated as client or construction supervisor (`companies` on each document), never natural persons.

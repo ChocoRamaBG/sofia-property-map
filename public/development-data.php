@@ -187,21 +187,13 @@ function development_supervisors(array $fields): array {
  * "withheld" means that the published text already hides them, so nobody can count.
  */
 function development_private_clients(array $fields): array {
+    require_once __DIR__ . '/people-access.php';
     $people = [];
     $withheld = false;
     foreach (DEVELOPMENT_INVESTOR_FIELDS as $field => $label) {
-        $text = development_field($fields, [$field], 3000);
-        if ($text === null) continue;
-        foreach (preg_split('/[,;\n]+/u', $text) as $segment) {
-            $segment = trim(preg_replace('/^\s*[0-9]{1,2}\s*[.)]\s*/u', '', $segment));
-            if (mb_stripos($segment, 'физическо лице') !== false || mb_stripos($segment, '[скрит') !== false) { $withheld = true; continue; }
-            if (preg_match('/["„“«»0-9]/u', $segment)) continue;
-            if (preg_match('/(?<!\p{L})(?:ЕООД|ООД|ЕАД|АД|АДСИЦ|КД|КДА|СД|ДЗЗД|ЕТ|СО|общин\p{L}*|район\p{L}*|министерств\p{L}*|агенци\p{L}*|дирекци\p{L}*|фонд\p{L}*|собственост|етажн\p{L}*|сдружение|читалище|университет|институт|училище|гимназия|болница|посолство|църк\p{L}*|храм|епархия|митрополия|енория|банка|кооперация|съюз|клуб|дружество|компания|предприятие|град|столичн\p{L}*|държавн\p{L}*|националн\p{L}*|българск\p{L}*)(?!\p{L})/iu', $segment)) continue;
-            $segment = preg_replace('/\s*[-–]\s*/u', '-', $segment);
-            // Two to four name parts, joined with "и" when a row lists a couple.
-            foreach (preg_split('/\s+и\s+/ui', $segment) as $name) {
-                if (preg_match('/^\p{Lu}[\p{L}\'’-]*\.?(?:\s*\p{Lu}[\p{L}\'’-]*\.?){1,3}$/u', trim($name))) $people[development_normalize($name)] = true;
-            }
+        foreach (people_split(development_field($fields, [$field], 3000) ?? '')[1] as $name) {
+            if (mb_stripos($name, 'физическо лице') !== false || mb_stripos($name, '[скрит') !== false) $withheld = true;
+            else $people[development_normalize($name)] = true;
         }
     }
     return ['count' => count($people), 'withheld' => $withheld];

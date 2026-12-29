@@ -201,7 +201,7 @@ class BurgasApiTests(unittest.TestCase):
         values = ['ПРИМЕР БИЛД ЕООД, ИМЕ ПЪРВО, ИМЕ ВТОРО, ИМЕ ПРЕЗИМЕ ФАМИЛИЯ - ДРУГА', 'Име Първо и Име Второ', 'Столична община, "ПРИМЕР ДВЕ" ООД',
                   'Етажна собственост', registers.WITHHELD, 'ИМЕ ПЪРВО; ИМЕ ПЪРВО', '1. Име Първо 2005']
         result = subprocess.run([PHP, '-r', code, str(ROOT / 'public/development-data.php'), json.dumps(values)], capture_output=True, text=True, check=True)
-        self.assertEqual([(row['count'], row['withheld']) for row in json.loads(result.stdout)], [(3, False), (2, False), (0, False), (0, False), (0, True), (1, False), (0, False)])
+        self.assertEqual([(row['count'], row['withheld']) for row in json.loads(result.stdout)], [(3, False), (2, False), (0, False), (0, False), (0, True), (1, False), (1, False)])
         documents = [row for source in self.request(action='plot', id='07079.618.5')['sources'] for row in source['documents']]
         self.assertTrue(all(set(row['private_clients']) == {'count', 'withheld'} for row in documents))
         self.assertTrue(documents and all(isinstance(row['companies'], list) for row in documents))

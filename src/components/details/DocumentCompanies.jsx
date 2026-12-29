@@ -4,6 +4,7 @@ import { CITY } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
 import { officialPage } from '@/lib/planning';
 import { displayDate, privateClients } from '@/lib/registerUi';
+import PeopleAccess from './PeopleAccess';
 import './DocumentCompanies.css';
 
 const comparable = (value) => value.toLocaleLowerCase('bg').replace(/[„“"'\s]+/g, ' ').trim();
@@ -25,7 +26,7 @@ function collect(sources, wanted) {
 }
 
 /** Who builds and who supervises. Both roles are always listed, also when unknown. */
-export default function DocumentCompanies({ sources, links, onFindCompany, onOpenSource }) {
+export default function DocumentCompanies({ sources, links, access, onAccessChange, onFindCompany, onOpenSource }) {
   const { lang, pick } = useI18n();
   const clients = collect(sources, (company) => !isSupervisor(company));
   const supervisors = collect(sources, isSupervisor);
@@ -35,6 +36,7 @@ export default function DocumentCompanies({ sources, links, onFindCompany, onOpe
   const people = permits.flatMap((source) => (source.documents || []).map((document) => ({ code: source.code, page: officialPage(links, source.code, document.record_key), ...document.private_clients })))
     .sort((a, b) => (b.count || 0) - (a.count || 0) || Number(Boolean(b.withheld)) - Number(Boolean(a.withheld)))[0];
   const persons = privateClients(people, lang);
+  const names = [...new Set(permits.flatMap((source) => (source.documents || []).flatMap((document) => document.private_clients?.names || [])))];
   const noSupervisor = CITY.supervisors === false
     ? pick(`Община ${CITY.bg} не публикува тези данни.`, `${CITY.en} Municipality does not publish this.`)
     : hasCertificate ? pick('Не е посочен в Акт 16.', 'Not named in Act 16.')
@@ -46,10 +48,11 @@ export default function DocumentCompanies({ sources, links, onFindCompany, onOpe
   return <section className="document-companies" aria-labelledby="document-companies-title">
     <h3 id="document-companies-title"><HardHat size={16} aria-hidden="true" />{pick('Кой строи и кой контролира', 'Who builds and who supervises')}</h3>
     <h4><Building2 size={14} aria-hidden="true" />{pick('Възложител', 'Client')}</h4>
-    {clients.length > 0 || persons ? <ul>{clients.map(row)}{persons && <li>
+    {clients.length > 0 || persons ? <ul>{clients.map(row)}{names.map((name) => <li key={name}><div><strong>{name}</strong></div></li>)}{persons && names.length === 0 && <li>
       <div><strong>{clients.length > 0 ? pick(`и ${persons.toLocaleLowerCase('bg')}`, `and ${persons.toLowerCase()}`) : persons}</strong><small>{pick('Имената са в официалния документ', 'The names are in the official document')}</small></div>
       {people.page ? <a href={people.page} target="_blank" rel="noreferrer">{pick('Към документа', 'See document')}<ArrowUpRight size={14} aria-hidden="true" /></a> : onOpenSource && <button type="button" onClick={() => onOpenSource(people.code)}>{pick('Към документа', 'See document')}</button>}
     </li>}</ul> : <p>{pick('Не е посочен в наличните документи.', 'Not named in the available documents.')}</p>}
+    {persons && onAccessChange && <PeopleAccess access={access} onChange={onAccessChange} />}
     <h4><ShieldCheck size={14} aria-hidden="true" />{pick('Строителен надзор', 'Construction supervision')}</h4>
     {supervisors.length > 0 ? <ul>{supervisors.map(row)}</ul> : <p>{noSupervisor}</p>}
     <p className="document-companies-note">{pick('Фирмата, която изпълнява строежа, не се публикува в тези регистри.', 'These registers do not publish the company that carries out the works.')}</p>
