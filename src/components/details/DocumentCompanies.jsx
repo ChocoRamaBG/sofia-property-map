@@ -42,7 +42,14 @@ export default function DocumentCompanies({ sources, links, access, onAccessChan
   const people = permits.flatMap((source) => (source.documents || []).map((document) => ({ code: source.code, page: officialPage(links, source.code, document.record_key), ...document.private_clients })))
     .sort((a, b) => (b.count || 0) - (a.count || 0) || Number(Boolean(b.withheld)) - Number(Boolean(a.withheld)))[0];
   const persons = privateClients(people, lang);
-  const names = [...new Set(permits.flatMap((source) => (source.documents || []).flatMap((document) => document.private_clients?.names || [])))];
+  // Each person once, with the newest document that names them.
+  const names = new Map();
+  for (const source of permits) for (const document of source.documents || []) for (const name of document.private_clients?.names || []) {
+    const known = names.get(comparable(name));
+    if (!known || (document.issued_at || '') > known.date) names.set(comparable(name), { name, date: document.issued_at || '', code: source.code, page: officialPage(links, source.code, document.record_key) });
+  }
+  const documentButton = (item, label) => (item.page ? <a href={item.page} target="_blank" rel="noreferrer" aria-label={label}>{pick('Към документа', 'See document')}<ArrowUpRight size={14} aria-hidden="true" /></a>
+    : onOpenSource && <button type="button" onClick={() => onOpenSource(item.code)} aria-label={label}>{pick('Към документа', 'See document')}</button>);
   const noSupervisor = CITY.supervisors === false
     ? pick(`Община ${CITY.bg} не публикува тези данни.`, `${CITY.en} Municipality does not publish this.`)
     : hasCertificate ? pick('Не е посочен в Акт 16.', 'Not named in Act 16.')
@@ -57,9 +64,12 @@ export default function DocumentCompanies({ sources, links, access, onAccessChan
   return <section className="document-companies" aria-labelledby="document-companies-title">
     <h3 id="document-companies-title"><HardHat size={16} aria-hidden="true" />{pick('Кой строи и кой контролира', 'Who builds and who supervises')}</h3>
     <h4><Building2 size={14} aria-hidden="true" />{pick('Възложител', 'Client')}</h4>
-    {clients.length > 0 || persons ? <ul>{clients.map(row)}{names.map((name) => <li key={name}><div><strong>{name}</strong></div></li>)}{persons && names.length === 0 && <li>
+    {clients.length > 0 || persons ? <ul>{clients.map(row)}{[...names.values()].map((person) => <li key={person.name}>
+      <div><strong>{person.name}</strong><small>{pick('Частно лице', 'Private person')}</small>{person.date && <small>{pick('По документ от', 'In a document of')} {displayDate(person.date, lang)}</small>}</div>
+      {documentButton(person, pick(`Отвори документа, в който е посочено лицето ${person.name}`, `Open the document that names ${person.name}`))}
+    </li>)}{persons && names.size === 0 && <li>
       <div><strong>{clients.length > 0 ? pick(`и ${persons.toLocaleLowerCase('bg')}`, `and ${persons.toLowerCase()}`) : persons}</strong><small>{pick('Имената са в официалния документ', 'The names are in the official document')}</small></div>
-      {people.page ? <a href={people.page} target="_blank" rel="noreferrer">{pick('Към документа', 'See document')}<ArrowUpRight size={14} aria-hidden="true" /></a> : onOpenSource && <button type="button" onClick={() => onOpenSource(people.code)}>{pick('Към документа', 'See document')}</button>}
+      {documentButton(people)}
     </li>}</ul> : <p>{pick('Не е посочен в наличните документи.', 'Not named in the available documents.')}</p>}
     {persons && onAccessChange && <PeopleAccess access={access} onChange={onAccessChange} />}
     <h4><ShieldCheck size={14} aria-hidden="true" />{pick('Строителен надзор', 'Construction supervision')}</h4>
