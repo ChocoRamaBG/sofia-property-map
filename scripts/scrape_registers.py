@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sys
+import time
 import traceback
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -487,6 +488,19 @@ def read_source(driver, code: str, start_date: str, max_pages: int) -> dict:
     }
 
 
+def patient_read(read, code: str, attempts: int = 3, pause: float = 60):
+    """The municipal site is sometimes slow. Start the same register again after
+    a pause; any other problem, and a third timeout, still stops the refresh."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return read()
+        except TimeoutException:
+            if attempt == attempts:
+                raise
+            print(f"[{code}] the page did not finish loading; attempt {attempt + 1} of {attempts} in {pause * attempt:.0f} s", flush=True)
+            time.sleep(pause * attempt)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", choices=(*CORE_CODES, "all"), default="all")
@@ -514,7 +528,7 @@ def main():
     captures = []
     try:
         for code in codes:
-            capture = read_source(driver, code, args.start_date, args.max_pages)
+            capture = patient_read(lambda: read_source(driver, code, args.start_date, args.max_pages), code)
             # Keep only a source that fully completed, even if a later source
             # fails. The merge/publication still requires all three core files.
             path = args.output / f"{capture['source_code']}.json"

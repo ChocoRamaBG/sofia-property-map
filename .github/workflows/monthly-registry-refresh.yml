@@ -44,7 +44,10 @@ jobs:
       registers_only: ${{ github.event_name == 'workflow_dispatch' && inputs.weekly_only || github.event.schedule == '17 3 * * 1' }}
     secrets: inherit
 
+  # The same municipal site: never read by two jobs at once.
   planning-registers:
+    needs: [registers]
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/refresh-planning.yml
     secrets: inherit
 

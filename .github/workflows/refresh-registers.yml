@@ -38,6 +38,8 @@ jobs:
           cache-dependency-path: scripts/requirements-monthly.txt
       - name: Install parser dependencies
         run: python -m pip install -r scripts/requirements-monthly.txt
+      - name: Check the retry rule
+        run: python scripts/test_scrape_retry.py
       - name: Fetch previous private dataset
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
