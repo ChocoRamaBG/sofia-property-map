@@ -1,0 +1,64 @@
+name: Refresh companies by address in Burgas and Pleven
+
+on:
+  workflow_call:
+    secrets:
+      FTP_HOST:
+        required: true
+      FTP_USER:
+        required: true
+      FTP_PASSWORD:
+        required: true
+  # A changed matcher is tried on the real cadastre, without publishing.
+  pull_request:
+    paths:
+      - 'scripts/city_company_addresses.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: city-companies-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        city: [burgas, pleven]
+    env:
+      PERMITS_CITY: ${{ matrix.city }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - name: Check out the matcher
+        uses: actions/checkout@v6
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install the official data readers
+        run: python -m pip install -r scripts/requirements-boundaries.txt
+      - name: Check the matching rules
+        env:
+          PERMITS_CITY: burgas  # The examples use Burgas identifiers.
+        run: python scripts/test_city_companies.py
+      - name: Capture the official parcel export
+        run: python scripts/refresh_cadastre.py --archives seed/companies/archives --output seed/companies/cadastre
+      - name: Fetch the current company extract
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/ChocoRamaBG/register-of-outpatient-care-facilities-and-hospices "$RUNNER_TEMP/extract"
+          git -C "$RUNNER_TEMP/extract" sparse-checkout set --no-cone '/registry_agency_scraper/registry_agency_outputs/*.csv'
+      - name: Link companies to plots
+        run: python scripts/city_company_addresses.py --archives seed/companies/archives --source "$RUNNER_TEMP/extract/registry_agency_scraper/registry_agency_outputs" --commit "$(git -C "$RUNNER_TEMP/extract" rev-parse HEAD)" --output seed/companies/publish
+      - name: Publish the verified snapshot
+        if: github.ref == 'refs/heads/main'
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: python scripts/deploy_planning_ftps.py --kind addresses --input seed/companies/publish

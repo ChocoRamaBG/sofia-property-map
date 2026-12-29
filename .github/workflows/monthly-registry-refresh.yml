@@ -36,6 +36,10 @@ jobs:
     uses: ./.github/workflows/refresh-company-register.yml
     secrets: inherit
 
+  city-companies:
+    uses: ./.github/workflows/refresh-city-companies.yml
+    secrets: inherit
+
   city-planning:
     uses: ./.github/workflows/refresh-city-planning.yml
     secrets: inherit

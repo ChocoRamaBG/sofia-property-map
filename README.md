@@ -58,6 +58,10 @@ After changing these rules run **Publish SofiaPermits website**, then **Rebuild 
 
 Each client and supervisor that is a company links to its official page. `scripts/company_register.py` (**Refresh company register index**, monthly) indexes the owner's extract of the Commercial Register by name: UIC, legal form, seat town and date, without persons, addresses or sole traders. `public/company-register.php` states a UIC only for exactly one match; otherwise the link opens the official search by that name.
 
+## Companies by address in Burgas and Pleven
+
+`scripts/city_company_addresses.py` (**Refresh companies by address in Burgas and Pleven**, monthly) links a company to a plot only when its street and number, or its housing estate and block, belong to exactly one plot of the official cadastral export, and any stated quarters agree. No persons, contacts or apartment numbers are kept. `public/city-businesses.php` answers `business-data.php?city=…&action=plot`; the map layer of companies stays Sofia-only.
+
 ## Names of private clients
 
 Permits name private persons as clients. `public/people-access.php` replaces them with their number in every public answer, and no search reads them, signed in or not. After a password the plot panel lists the names of that plot. An entry counts as an organization only when it is recognised as one; anything unclear is treated as a person.

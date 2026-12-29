@@ -499,6 +499,12 @@ function business_viewport(array $snapshot): array {
         'level'=>$level,'parcel_total'=>$parcelTotal,'address_only_total'=>$addressTotal,'location_method' => $snapshot['version'] === 1 ? BUSINESS_LOCATION_METHOD : 'mixed_official_locations'];
 }
 
+// Sofia keeps its own richer snapshot below; other cities have a plot lookup.
+if (isset($_GET['city']) && $_GET['city'] !== 'sofia') {
+    require_once __DIR__ . '/city-businesses.php';
+    city_business_respond();
+    exit;
+}
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
 header('X-Content-Type-Options: nosniff');
