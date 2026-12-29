@@ -47,6 +47,12 @@ class PeopleAccessTests(unittest.TestCase):
             echo json_encode([people_public_fields($f)['ВЪЗЛОЖИТЕЛ'], keyword_document_mask($f,['фамилия']), keyword_document_mask($f,['пример билд']), keyword_document_mask($f,['сграда']), people_names($f)], JSON_UNESCAPED_UNICODE);"""
         self.assertEqual(json.loads(php(code, str(ROOT / "public/people-access.php"))), ["ПРИМЕР БИЛД ЕООД, 1 частно лице", 0, 1, 1, ["ИМЕ ФАМИЛИЯ"]])
 
+    def test_a_withheld_name_is_not_a_name(self):
+        code = "require $argv[1]; echo json_encode(people_names(['Възложител'=>$argv[2]]), JSON_UNESCAPED_UNICODE);"
+        path = str(ROOT / "public/people-access.php")
+        self.assertEqual(json.loads(php(code, path, burgas_registers.WITHHELD)), [])
+        self.assertEqual(json.loads(php(code, path, "„Пример“ ООД; " + burgas_registers.WITHHELD)), [])
+
     def test_password(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
