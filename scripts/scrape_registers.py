@@ -365,6 +365,7 @@ def read_source(driver, code: str, start_date: str, max_pages: int) -> dict:
     wait = WebDriverWait(driver, 35)
     phase(code, "navigating to the official register")
     driver.get(info["source_url"])
+    stop_at_robot_check(driver.title, driver.find_element(By.TAG_NAME, "body").text)
     phase(code, "waiting for the initial grid pager")
     wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, ".k-grid .k-pager-info")))
     if server_initialized:
@@ -486,6 +487,13 @@ def read_source(driver, code: str, start_date: str, max_pages: int) -> dict:
         "status": "complete",
         "records": [{label: value for label, value in zip(labels, row) if value} for row in rows],
     }
+
+
+def stop_at_robot_check(title: str, text: str) -> None:
+    """The municipality can ask visitors to prove that they are not a robot.
+    That is a refusal: stop at once, without another attempt or another way in."""
+    if "проверка за сигурност" in title.casefold() or "не сте робот" in text.casefold():
+        raise RuntimeError("The municipal site shows a robot check, so this register cannot be read automatically. The published data stays; ask the municipality for access or add an exported file")
 
 
 def patient_read(read, code: str, attempts: int = 3, pause: float = 60):

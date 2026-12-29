@@ -61,10 +61,13 @@ export default function NewsPanel({ onOpenPlot }) {
   const checks = Object.values(news?.checked || {}).sort();
   if (!checks.length) return null;
   const latest = news.updates[0];
+  // The municipality can refuse automatic reading; then say so instead of
+  // letting an old register look checked.
+  const registerRefused = CITY.key === 'sofia' && !(Date.now() - new Date(news.checked.registry || 0).getTime() < 15 * 864e5);
   return <details className="news-panel">
     <summary><Sparkles size={16} aria-hidden="true" /><span>{pick('Какво ново', "What's new")}</span>
       <small>{latest ? `${displayCount(total(latest) || latest.changed, lang)} ${pick('на', 'on')} ${displayDate(latest.at, lang)}` : pick('няма промени', 'no changes')}</small><ChevronDown size={14} aria-hidden="true" /></summary>
-    <p className="news-checked">{pick('Последна проверка:', 'Last check:')} {displayDate(checks[checks.length - 1], lang)}. {pick('Проверяваме всеки понеделник.', 'We check every Monday.')}{CITY.key === 'burgas' && ` ${pick('Разрешенията и Акт 16 за Бургас се добавят ръчно.', 'Permits and Act 16 for Burgas are added by hand.')}`}</p>
+    <p className="news-checked">{pick('Последна проверка:', 'Last check:')} {displayDate(checks[checks.length - 1], lang)}. {pick('Проверяваме всеки понеделник.', 'We check every Monday.')}{CITY.key === 'burgas' && ` ${pick('Разрешенията и Акт 16 за Бургас се добавят ръчно.', 'Permits and Act 16 for Burgas are added by hand.')}`}{registerRefused && ` ${pick('Разрешенията, Акт 16 и визите за София не са проверени: сайтът на общината в момента не допуска автоматично четене.', 'Permits, Act 16 and visas for Sofia were not checked: the municipal site does not currently allow automatic reading.')}`}</p>
     {news.updates.length > 0 ? <ul className="news-updates">{news.updates.map((update) => <Update key={`${update.kind}-${update.at}`} update={update} onOpen={open} opening={opening} failed={failed} />)}</ul>
       : <p>{pick('Няма нови записи от началото на проверките.', 'No new records since the checks began.')}</p>}
   </details>;
