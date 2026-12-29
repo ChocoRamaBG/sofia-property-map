@@ -54,6 +54,10 @@ After changing these rules run **Publish SofiaPermits website**, then **Rebuild 
 
 "Has a permit, lacks Act 16" compares documents: Act 16 hides a plot only when it is not older than the permit and, for a building permit, is for a building too.
 
+## Companies in the Commercial Register
+
+Each client and supervisor that is a company links to its official page. `scripts/company_register.py` (**Refresh company register index**, monthly) indexes the owner's extract of the Commercial Register by name: UIC, legal form, seat town and date, without persons, addresses or sole traders. `public/company-register.php` states a UIC only for exactly one match; otherwise the link opens the official search by that name.
+
 ## Names of private clients
 
 Permits name private persons as clients. `public/people-access.php` replaces them with their number in every public answer, and no search reads them, signed in or not. After a password the plot panel lists the names of that plot. An entry counts as an organization only when it is recognised as one; anything unclear is treated as a person.

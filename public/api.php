@@ -1571,6 +1571,7 @@ function keyword_search_response(PDO $pdo, ?array $registry, array $ids, array $
 
 function registry_plot_sources(string $id, array $registry): array {
     require_once __DIR__ . '/development-data.php';
+    require_once __DIR__ . '/company-register.php';
     $open = people_state() === 'open';
     $grouped = [];
     foreach (registry_document_iterator($registry, $id) as $document) {
@@ -1583,7 +1584,7 @@ function registry_plot_sources(string $id, array $registry): array {
             'id' => $document['document_hash'], 'record_key' => $document['record_key'] ?? null,
             'snapshot_date' => array_key_exists('snapshot_date', $document) ? $document['snapshot_date'] : document_snapshot_date($document['snapshot_file'] ?? null, $fallback),
             'issued_at' => $document['issued_at'] ?? null,
-            'companies' => array_merge(development_investors($fields), development_supervisors($fields)),
+            'companies' => company_register(array_merge(development_investors($fields), development_supervisors($fields))),
             'private_clients' => development_private_clients($fields) + ($open ? ['names' => people_names($document['raw_fields'])] : []),
             'facts' => document_facts($document['source_code'], $document['raw_fields']),
             'raw_fields' => $open ? $document['raw_fields'] : people_public_fields($document['raw_fields']),

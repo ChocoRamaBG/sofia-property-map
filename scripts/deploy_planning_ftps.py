@@ -23,9 +23,8 @@ from deploy_site_ftps import read_remote
 from planning_registers import MAX_FILE_BYTES
 
 PRIVATE = CITY.private
-ACTIVE = f"{PRIVATE}/planning-active.json"
-SNAPSHOTS = f"{PRIVATE}/planning-snapshots"
-NAME = re.compile(r"(?:index\.txt|plots-[0-9]{3}\.json|list-[a-z]+-[0-9]{2}\.jsonl)\.gz")
+KIND = "planning"  # Also used for the company register, which all cities share.
+NAME = re.compile(r"(?:index\.txt|plots-[0-9]{3}\.json|list-[a-z]+-[0-9]{2}\.jsonl|names-[0-9]{3}\.json)\.gz")
 
 
 def read_pointer(payload: bytes) -> dict:
@@ -35,8 +34,8 @@ def read_pointer(payload: bytes) -> dict:
     return value
 
 
-def read_candidate(root: Path) -> tuple[dict, bytes, bytes, dict[str, bytes]]:
-    pointer_payload, manifest_payload = (root / "planning-active.json").read_bytes(), (root / "manifest.json").read_bytes()
+def read_candidate(root: Path, kind: str = KIND) -> tuple[dict, bytes, bytes, dict[str, bytes]]:
+    pointer_payload, manifest_payload = (root / f"{kind}-active.json").read_bytes(), (root / "manifest.json").read_bytes()
     pointer = read_pointer(pointer_payload)
     manifest = json.loads(manifest_payload)
     if hashlib.sha256(manifest_payload).hexdigest() != pointer["manifest_sha256"] or manifest["snapshot_id"] != pointer["snapshot_id"]:
@@ -66,8 +65,11 @@ def put(ftp: FTP_TLS, remote: str, payload: bytes) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--kind", choices=["planning", "company"], default=KIND)
     args = parser.parse_args()
-    manifest, manifest_payload, pointer_payload, files = read_candidate(args.input)
+    kind, private = args.kind, PRIVATE_ROOT if args.kind == "company" else PRIVATE
+    active_path, snapshots = f"{private}/{kind}-active.json", f"{private}/{kind}-snapshots"
+    manifest, manifest_payload, pointer_payload, files = read_candidate(args.input, kind)
     credentials = [os.environ.get(key, "") for key in ("FTP_HOST", "FTP_USER", "FTP_PASSWORD")]
     if not all(credentials) or any("\r" in value or "\n" in value for value in credentials):
         raise ValueError("Valid FTP_HOST, FTP_USER and FTP_PASSWORD are required")
@@ -78,24 +80,25 @@ def main() -> None:
         protection = read_remote(ftp, f"{PRIVATE_ROOT}/.htaccess", 16 * 1024).decode("utf-8")
         if not re.search(r"(?im)^\s*(?:deny\s+from\s+all|require\s+all\s+denied)\s*$", protection):
             raise ValueError("Private hosting directory lacks HTTP access protection")
-        ensure_city_directory(ftp)
-        names = {name.rstrip("/").rsplit("/", 1)[-1] for name in ftp.nlst(PRIVATE)}
-        before = read_remote(ftp, ACTIVE, 1024) if "planning-active.json" in names else None
+        if kind == "planning":
+            ensure_city_directory(ftp)
+        names = {name.rstrip("/").rsplit("/", 1)[-1] for name in ftp.nlst(private)}
+        before = read_remote(ftp, active_path, 1024) if f"{kind}-active.json" in names else None
         previous = None
         if before is not None:
             active = read_pointer(before)
-            hosted = read_remote(ftp, f"{SNAPSHOTS}/{active['snapshot_id']}/manifest.json", 512 * 1024)
+            hosted = read_remote(ftp, f"{snapshots}/{active['snapshot_id']}/manifest.json", 512 * 1024)
             if hashlib.sha256(hosted).hexdigest() != active["manifest_sha256"]:
                 raise ValueError("Hosted planning manifest failed its check")
             previous = json.loads(hosted)
             if active["snapshot_id"] == manifest["snapshot_id"]:
-                print("The planning registers have not changed")
+                print("Nothing has changed")
                 return
         check_continuity(previous, manifest)
-        if "planning-snapshots" not in names:
-            ftp.mkd(SNAPSHOTS)
+        if f"{kind}-snapshots" not in names:
+            ftp.mkd(snapshots)
         # The time makes a repeated attempt use a new directory after a failure.
-        directory = f"{SNAPSHOTS}/{manifest['snapshot_id']}"
+        directory = f"{snapshots}/{manifest['snapshot_id']}"
         try:
             ftp.mkd(directory)
         except error_perm:
@@ -105,16 +108,16 @@ def main() -> None:
             if position % 50 == 0 or position == len(files):
                 print(f"Uploaded and verified {position}/{len(files)} files", flush=True)
         put(ftp, f"{directory}/manifest.json", manifest_payload)
-        temporary = f"{ACTIVE}.{uuid4().hex}.pending"
+        temporary = f"{active_path}.{uuid4().hex}.pending"
         put(ftp, temporary, pointer_payload)
-        if (read_remote(ftp, ACTIVE, 1024) if before is not None else None) != before:
+        if (read_remote(ftp, active_path, 1024) if before is not None else None) != before:
             raise ValueError("The planning pointer changed during the upload")
         if before is not None:
-            put(ftp, f"{PRIVATE}/planning-active.{uuid4().hex}.previous.json", before)
-        ftp.rename(temporary, ACTIVE)
-        if read_remote(ftp, ACTIVE, 1024) != pointer_payload:
+            put(ftp, f"{private}/{kind}-active.{uuid4().hex}.previous.json", before)
+        ftp.rename(temporary, active_path)
+        if read_remote(ftp, active_path, 1024) != pointer_payload:
             raise ValueError("The planning pointer was not activated")
-        print(f"Published planning snapshot {manifest['snapshot_id']}")
+        print(f"Published {kind} snapshot {manifest['snapshot_id']}")
 
 
 if __name__ == "__main__":

@@ -10,6 +10,12 @@ import './DocumentCompanies.css';
 const comparable = (value) => value.toLocaleLowerCase('bg').replace(/[„“"'\s]+/g, ' ').trim();
 /** The register search compares plain text, so it needs the bare name. */
 const searchable = (value) => (value.match(/„(.+?)“/)?.[1] || value).trim();
+/** The company's own page when its UIC is certain, else the official search by name. */
+function registerPage(register) {
+  if (!register) return null;
+  if (register.uic) return `https://portal.registryagency.bg/CR/Reports/ActiveConditionTabResult?uic=${register.uic}`;
+  return `https://portal.registryagency.bg/CR/Reports/VerificationPersonOrg?${new URLSearchParams({ name: register.name, includeHistory: 'false', selectedSearchFilter: '1', type: '2', count: '0', page: '1', pageSize: '25' })}`;
+}
 const isSupervisor = (company) => company.label === 'Строителен надзор';
 
 /** One row per company, with the date of the newest document that names it. */
@@ -42,7 +48,10 @@ export default function DocumentCompanies({ sources, links, access, onAccessChan
     : hasCertificate ? pick('Не е посочен в Акт 16.', 'Not named in Act 16.')
       : pick('Още не е известен. Общината го публикува чак с Акт 16.', 'Not known yet. The municipality publishes it only with Act 16.');
   const row = (company) => <li key={company.value}>
-    <div><strong>{company.value}</strong>{company.date && <small>{displayDate(company.date, lang)}</small>}</div>
+    <div><strong>{company.value}</strong>
+      {company.register?.uic && <small>{pick('ЕИК', 'UIC')} {company.register.uic}{company.register.seat && ` · ${company.register.seat}`}</small>}
+      {company.date && <small>{pick('По документ от', 'In a document of')} {displayDate(company.date, lang)}</small>}
+      {company.register && <a className="company-register-link" href={registerPage(company.register)} target="_blank" rel="noreferrer">{pick('Търговски регистър', 'Commercial Register')}<ArrowUpRight size={12} aria-hidden="true" /></a>}</div>
     {onFindCompany && <button type="button" onClick={() => onFindCompany(searchable(company.value))} aria-label={pick(`Покажи всички имоти с ${company.value}`, `Show all plots with ${company.value}`)}><Search size={14} aria-hidden="true" />{pick('Всички имоти', 'All plots')}</button>}
   </li>;
   return <section className="document-companies" aria-labelledby="document-companies-title">
