@@ -107,7 +107,7 @@ export default function RegisteredBusinesses({ cadastralId, addressId, lang: lan
   const cadastreDate = cadastreFrom && cadastreTo && cadastreFrom !== cadastreTo ? `${cadastreFrom} – ${cadastreTo}` : (cadastreFrom || cadastreTo || dateLabel(coverage.cadastre?.captured_at, lang));
   const commit = coverage.source?.commit;
   const sourceLink = /^[a-f0-9]{40}$/.test(commit || '')
-    ? `https://github.com/ChocoRamaBG/register-of-outpatient-care-facilities-and-hospices/tree/${commit}/registry_agency_scraper/registry_agency_outputs`
+    ? `https://github.com/ChocoRamaBG/bulgarian-company-register/tree/${commit}/data`
     : null;
   return (
     <section className="registered-businesses" aria-labelledby={titleId} aria-busy={current.loading || loadingMore}>

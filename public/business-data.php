@@ -127,9 +127,8 @@ function business_cadastre_url($value): bool {
 
 function business_source($source): void {
     if (!business_keys($source, ['repo', 'commit', 'path', 'files'])
-        || $source['repo'] !== 'ChocoRamaBG/register-of-outpatient-care-facilities-and-hospices'
+        || !in_array([$source['repo'], $source['path']], [['ChocoRamaBG/bulgarian-company-register', 'data'], ['ChocoRamaBG/register-of-outpatient-care-facilities-and-hospices', 'registry_agency_scraper/registry_agency_outputs']], true)
         || !is_string($source['commit']) || preg_match('/^[a-f0-9]{40}$/D', $source['commit']) !== 1
-        || $source['path'] !== 'registry_agency_scraper/registry_agency_outputs'
         || !business_list($source['files']) || count($source['files']) < 1 || count($source['files']) > 64) throw new RuntimeException('Company source invalid.');
     $seen = []; $bytes = 0;
     foreach ($source['files'] as $file) {
