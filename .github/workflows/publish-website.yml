@@ -51,6 +51,7 @@ jobs:
           php -l public/project-scale.php
           php -l public/document-facts.php
           php -l public/planning-data.php
+          php -l public/people-access.php
           php -l public/boundary-data.php
           php -l public/parcel-catalogue.php
           php -l public/business-data.php
@@ -66,6 +67,7 @@ jobs:
           python scripts/test_document_facts.py
           python scripts/test_planning_registers.py
           python scripts/test_planning_api.py
+          python scripts/test_people_access.py
           pnpm run build
       - name: Stage compatible read-only PHP APIs
         if: ${{ inputs.api_only == true }}
@@ -81,6 +83,14 @@ jobs:
           FTP_USER: ${{ secrets.FTP_USER }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: python scripts/deploy_website_ftps.py --public public --input dist --backup seed/website-previous-${{ github.run_id }}
+      - name: Set the password for the names of private clients
+        if: ${{ inputs.api_only != true }}
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          NAMES_PASSWORD: ${{ secrets.NAMES_PASSWORD }}
+        run: python scripts/deploy_people_access.py
       - name: Verify published features and active company snapshot
         if: ${{ inputs.api_only != true }}
         env:

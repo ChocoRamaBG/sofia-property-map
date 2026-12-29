@@ -27,4 +27,12 @@ export const realEstateApi = {
   },
   plotShapes: (ids, signal) => request('plots', { ids }, signal),
   plot: (id) => request('plot', { id }),
+  /** Opens or closes the names of private clients. Returns 'open', or why not. */
+  peopleSession: async (body) => {
+    const url = withCity(new URL(API_URL, window.location.href));
+    url.searchParams.set('action', 'people_session');
+    const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
+    if (response.ok) return (await response.json()).people_access;
+    return response.status === 403 ? 'wrong' : response.status === 429 ? 'blocked' : 'unavailable';
+  },
 };

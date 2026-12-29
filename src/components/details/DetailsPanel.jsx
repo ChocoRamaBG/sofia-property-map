@@ -150,6 +150,11 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
     realEstateApi.plot(key).then((data) => { if (active) setState({ key, loading: false, data, error: null }); }).catch((error) => { if (active) setState({ key, loading: false, data: null, error: error.message }); });
     return () => { active = false; };
   }, [key]);
+  // After signing in or out the same plot is read again, with or without names.
+  async function refreshPlot() {
+    const data = await realEstateApi.plot(key);
+    setState((current) => (current.key === key ? { ...current, data } : current));
+  }
   async function copyId() { try { await navigator.clipboard.writeText(key); setCopied(true); window.setTimeout(() => setCopied(false), 1600); } catch { /* Clipboard availability depends on the browser context. */ } }
   function goToSource(code) {
     const section = sourceSections.current[code];
@@ -197,7 +202,7 @@ export default function DetailsPanel({ parcel, onClose, onBackToSearch, onBackTo
           <PlotAddress cadastre={currentData?.cadastre} sources={sources} plot={plot} />
           <PlanningLimits records={currentData?.planning} />
           <PlotSummary cadastre={currentData?.cadastre} sources={sources} planning={currentData?.planning} onOpenSource={goToSource} />
-          {sources.length > 0 && <DocumentCompanies sources={sources} links={currentData?.document_links} onFindCompany={onFindCompany} onOpenSource={goToSource} />}
+          {sources.length > 0 && <DocumentCompanies sources={sources} links={currentData?.document_links} access={currentData?.people_access} onAccessChange={refreshPlot} onFindCompany={onFindCompany} onOpenSource={goToSource} />}
           {myPlotButton}
           <PlanningRecords key={key} records={currentData?.planning} />
           <div className="record-summary"><h3>{t('panel.allAvailableRecords')}</h3><span>{t('panel.recordsCount', { n: count })}</span></div>

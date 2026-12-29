@@ -18,6 +18,7 @@ const CADASTRE_CATALOGUE_URL = 'https://kais.cadastre.bg/bg/OpenData';
 
 require_once __DIR__ . '/city.php';
 require_once __DIR__ . '/parcel-catalogue.php';
+require_once __DIR__ . '/people-access.php';
 
 function respond(array $body, int $status = 200): void {
     http_response_code($status);
@@ -1389,8 +1390,11 @@ function keyword_document_mask(array $rawFields, array $terms): int {
     foreach ($terms as $position => $_) $complete |= 1 << $position;
     // Search values individually: field names, source metadata and workbook
     // filenames cannot create matches or join phrases across field boundaries.
-    foreach ($rawFields as $value) {
-        $mask |= keyword_value_mask($value, $terms);
+    foreach ($rawFields as $field => $value) {
+        $found = keyword_value_mask($value, $terms);
+        // Nobody can look up the plots of a private person by name.
+        if ($found !== 0 && people_is_client_field($field)) $found = keyword_value_mask(people_public_value($value), $terms);
+        $mask |= $found;
         if ($mask === $complete) break;
     }
     return $mask;
@@ -1567,6 +1571,7 @@ function keyword_search_response(PDO $pdo, ?array $registry, array $ids, array $
 
 function registry_plot_sources(string $id, array $registry): array {
     require_once __DIR__ . '/development-data.php';
+    $open = people_state() === 'open';
     $grouped = [];
     foreach (registry_document_iterator($registry, $id) as $document) {
         $code = $document['source_code'];
@@ -1579,9 +1584,9 @@ function registry_plot_sources(string $id, array $registry): array {
             'snapshot_date' => array_key_exists('snapshot_date', $document) ? $document['snapshot_date'] : document_snapshot_date($document['snapshot_file'] ?? null, $fallback),
             'issued_at' => $document['issued_at'] ?? null,
             'companies' => array_merge(development_investors($fields), development_supervisors($fields)),
-            'private_clients' => development_private_clients($fields),
+            'private_clients' => development_private_clients($fields) + ($open ? ['names' => people_names($document['raw_fields'])] : []),
             'facts' => document_facts($document['source_code'], $document['raw_fields']),
-            'raw_fields' => $document['raw_fields'],
+            'raw_fields' => $open ? $document['raw_fields'] : people_public_fields($document['raw_fields']),
         ];
     }
     return array_values($grouped);
@@ -1590,6 +1595,7 @@ function registry_plot_sources(string $id, array $registry): array {
 try {
     $action = $_GET['action'] ?? '';
     city_profile();
+    if ($action === 'people_session') respond(...people_session());
     $filter = in_array($action, ['viewport', 'search', 'boundaries'], true) ? map_filter_params() : null;
     if ($action === 'planning') respond(planning_list());
     $configFile = __DIR__ . '/private/config.php';
@@ -1789,7 +1795,7 @@ try {
             $planning = planning_plot($id);
             if (!$plot && !isset($registry['by_id'][$id]) && $cadastreRecord === null && !($planning['planning'] ?? [])) respond(['error' => 'No record was found for this cadastral identifier.'], 404);
             if (!$plot) $plot = ['cadastral_id' => $id, 'lat' => null, 'lng' => null];
-            respond(['plot' => $parcelCatalogue === null ? registry_plot($plot, $registry) : parcel_catalogue_plot($plot, $parcelCatalogue, $registry['flags'], $catalogueEntry !== null), 'sources' => registry_plot_sources($id, $registry),
+            respond(['plot' => $parcelCatalogue === null ? registry_plot($plot, $registry) : parcel_catalogue_plot($plot, $parcelCatalogue, $registry['flags'], $catalogueEntry !== null), 'people_access' => people_state(), 'sources' => registry_plot_sources($id, $registry),
                 'cadastre' => $cadastreRecord, 'cadastre_status' => cadastre_plot_status($cadastreRecord, $cadastre)] + $planning);
         }
         $stmt = $pdo->prepare('SELECT p.cadastral_id, p.latitude AS lat, p.longitude AS lng, ' . document_flags_select() . ' FROM parcels p ' . document_flags_join() . ' WHERE p.cadastral_id = :id LIMIT 1');
@@ -1834,7 +1840,7 @@ try {
                 'id' => $row['document_hash'],
                 'record_key' => $row['record_key'],
                 'snapshot_date' => document_snapshot_date($row['document_snapshot'], $row['document_snapshot'] === $row['source_snapshot'] ? $row['snapshot_date'] : null),
-                'raw_fields' => is_array($rawFields) ? $rawFields : [],
+                'raw_fields' => is_array($rawFields) ? people_public_fields($rawFields) : [],
             ];
         }
         $cadastreRecord = cadastre_plot($id, $cadastre);
