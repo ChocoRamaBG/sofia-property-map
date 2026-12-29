@@ -44,6 +44,8 @@ jobs:
       - name: Install the official data readers
         run: python -m pip install -r scripts/requirements-boundaries.txt
       - name: Check the matching rules
+        env:
+          PERMITS_CITY: burgas  # The examples use Burgas identifiers.
         run: python scripts/test_city_companies.py
       - name: Capture the official parcel export
         run: python scripts/refresh_cadastre.py --archives seed/companies/archives --output seed/companies/cadastre
