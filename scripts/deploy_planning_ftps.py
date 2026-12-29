@@ -65,7 +65,7 @@ def put(ftp: FTP_TLS, remote: str, payload: bytes) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
-    parser.add_argument("--kind", choices=["planning", "company"], default=KIND)
+    parser.add_argument("--kind", choices=["planning", "company", "addresses"], default=KIND)
     args = parser.parse_args()
     kind, private = args.kind, PRIVATE_ROOT if args.kind == "company" else PRIVATE
     active_path, snapshots = f"{private}/{kind}-active.json", f"{private}/{kind}-snapshots"
@@ -80,7 +80,7 @@ def main() -> None:
         protection = read_remote(ftp, f"{PRIVATE_ROOT}/.htaccess", 16 * 1024).decode("utf-8")
         if not re.search(r"(?im)^\s*(?:deny\s+from\s+all|require\s+all\s+denied)\s*$", protection):
             raise ValueError("Private hosting directory lacks HTTP access protection")
-        if kind == "planning":
+        if kind != "company":
             ensure_city_directory(ftp)
         names = {name.rstrip("/").rsplit("/", 1)[-1] for name in ftp.nlst(private)}
         before = read_remote(ftp, active_path, 1024) if f"{kind}-active.json" in names else None
