@@ -97,8 +97,8 @@ class PeopleAccessTests(unittest.TestCase):
     def test_weak_or_reused_passwords_are_refused(self):
         os.environ["FTP_PASSWORD"] = "hosting-password-x"
         try:
-            for value in ("кратка", "hosting-password-x"):
-                with self.assertRaises(ValueError):
+            for value, reason in (("кратка", "too short"), ("д" * 37, "too long"), ("първи ред\nвтори ред", "one line"), ("hosting-password-x", "differ")):
+                with self.assertRaisesRegex(ValueError, reason):
                     deploy.config(value, b"")
         finally:
             del os.environ["FTP_PASSWORD"]

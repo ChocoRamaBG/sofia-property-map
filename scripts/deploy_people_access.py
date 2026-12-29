@@ -29,8 +29,13 @@ def config(password: str, current: bytes) -> bytes:
     """The file to store; an unchanged password keeps its hash and open sessions."""
     if not password:
         return b"<?php\nreturn ['password_hash' => null];\n"
-    if len(password) < MIN_LENGTH or "\n" in password or len(password.encode()) > 72:
-        raise ValueError(f"NAMES_PASSWORD needs {MIN_LENGTH} or more characters, 72 bytes at most")
+    # Each problem has its own message; none states the length or the content.
+    if "\n" in password or "\r" in password:
+        raise ValueError("NAMES_PASSWORD must be one line")
+    if len(password) < MIN_LENGTH:
+        raise ValueError(f"NAMES_PASSWORD is too short: use {MIN_LENGTH} or more characters")
+    if len(password.encode()) > 72:
+        raise ValueError("NAMES_PASSWORD is too long: use at most 72 Latin or 36 Cyrillic characters")
     if password == os.environ.get("FTP_PASSWORD"):
         raise ValueError("NAMES_PASSWORD must differ from the hosting password")
     known = re.search(rb"'(\$2y\$[0-9]{2}\$[./A-Za-z0-9]{53})'", current)
@@ -60,7 +65,8 @@ def main() -> None:
             if not str(error).startswith("550"):
                 raise
             current = b""
-        payload = config(os.environ.get("NAMES_PASSWORD", ""), current)
+        # Pasting a secret often adds a line break or a space around it.
+        payload = config(os.environ.get("NAMES_PASSWORD", "").strip(), current)
         if payload != current:
             temporary = f"{remote}.{uuid4().hex}.pending"
             ftp.storbinary(f"STOR {temporary}", io.BytesIO(payload))
