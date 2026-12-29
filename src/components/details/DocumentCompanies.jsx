@@ -68,10 +68,10 @@ export default function DocumentCompanies({ sources, links, access, onAccessChan
       <div><strong>{person.name}</strong><small>{pick('Частно лице', 'Private person')}</small>{person.date && <small>{pick('По документ от', 'In a document of')} {displayDate(person.date, lang)}</small>}</div>
       {documentButton(person, pick(`Отвори документа, в който е посочено лицето ${person.name}`, `Open the document that names ${person.name}`))}
     </li>)}{persons && names.size === 0 && <li>
-      <div><strong>{clients.length > 0 ? pick(`и ${persons.toLocaleLowerCase('bg')}`, `and ${persons.toLowerCase()}`) : persons}</strong><small>{pick('Имената са в официалния документ', 'The names are in the official document')}</small></div>
+      <div><strong>{clients.length > 0 ? pick(`и ${persons.toLocaleLowerCase('bg')}`, `and ${persons.toLowerCase()}`) : persons}</strong><small>{people.count ? pick('Имената са в официалния документ', 'The names are in the official document') : pick(`Сайтът не пази имена за ${CITY.bg}. Паролата не ги показва.`, `The site keeps no names for ${CITY.en}. The password does not show them.`)}</small></div>
       {documentButton(people)}
     </li>}</ul> : <p>{pick('Не е посочен в наличните документи.', 'Not named in the available documents.')}</p>}
-    {persons && onAccessChange && <PeopleAccess access={access} onChange={onAccessChange} />}
+    {people?.count > 0 && onAccessChange && <PeopleAccess access={access} onChange={onAccessChange} />}
     <h4><ShieldCheck size={14} aria-hidden="true" />{pick('Строителен надзор', 'Construction supervision')}</h4>
     {supervisors.length > 0 ? <ul>{supervisors.map(row)}</ul> : <p>{noSupervisor}</p>}
     <p className="document-companies-note">{pick('Фирмата, която изпълнява строежа, не се публикува в тези регистри.', 'These registers do not publish the company that carries out the works.')}</p>

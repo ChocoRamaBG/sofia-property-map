@@ -62,7 +62,10 @@ function people_public_fields(array $fields): array {
 
 function people_names(array $fields): array {
     $names = [];
-    foreach ($fields as $field => $value) if (people_is_client_field($field) && is_string($value)) foreach (people_split($value)[1] as $name) $names[$name] = true;
+    foreach ($fields as $field => $value) if (people_is_client_field($field) && is_string($value)) foreach (people_split($value)[1] as $name) {
+        // A text that already hides the name is not a name.
+        if (mb_stripos($name, 'физическо лице') === false && mb_stripos($name, '[скрит') === false) $names[$name] = true;
+    }
     return array_slice(array_map('strval', array_keys($names)), 0, 200);
 }
 
