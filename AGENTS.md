@@ -30,6 +30,7 @@ This is a static React/Vite frontend with a PHP JSON API and MySQL database for 
 ## Hosting
 
 - Target InfinityFree's static-file, PHP, and MySQL environment. Do not add Base44 auth, entities, or deploy dependencies.
+- Since December 2026 nag.sofia.bg shows a robot check on the permit, Act 16 and visa registers. Stop there: no other client, browser session, network route or retry to get past it. New Sofia documents come from the municipality's permission or from files the owner exports.
 - The user authorized weekly checks on GitHub (29.12.2026), publishing only real differences, with a "What's new" list and an issue when an update fails. Keep names out of the news files and issues.
 - The user authorized monthly GitHub Actions parsing and verified FTPS deployment of a prepared private register dataset. GitHub performs the parsing; hosted PHP reads the completed file. Do not simulate cron by calling public write URLs or expose a SQL importer.
 - Keep the public PHP API read-only. MySQL retains coordinate data and the original imported observations. New register evidence lives in immutable private/registry-snapshots/ directories selected by private/registry-active.json; private/registry-data.json is the original fallback. Legacy workbook coordinates remain a fallback only. When the complete boundary v2 parcel catalogue is active, its source-observed ID set and strictly verified interior points drive current map/search/meta independently of MySQL; no coordinate SQL import is required for new official parcels.
