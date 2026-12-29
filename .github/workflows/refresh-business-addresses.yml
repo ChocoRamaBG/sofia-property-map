@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sofia-business-addresses
+  group: sofia-business-addresses-trial
   cancel-in-progress: false
 
 jobs:
@@ -52,12 +52,6 @@ jobs:
         run: |
           python scripts/deploy_business_ftps.py validate --input seed/business/publish --previous seed/business/previous.json
           python scripts/test_business_api.py --snapshot seed/business/publish
-      - name: Publish verified private company address snapshot
-        env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USER }}
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-        run: python scripts/deploy_business_ftps.py publish --input seed/business/publish --previous seed/business/previous.json
       - name: Keep the source and matching manifest
         uses: actions/upload-artifact@v4
         with:
