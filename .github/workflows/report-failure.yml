@@ -1,0 +1,40 @@
+name: Report a failed update
+
+# Opens one issue when an automatic update fails and closes it after a good one.
+on:
+  workflow_call:
+    inputs:
+      title:
+        type: string
+        required: true
+      results:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ inputs.title }}
+          RESULTS: ${{ inputs.results }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "- " + .key' <<< "$RESULTS")
+          open=$(gh issue list --state open --limit 100 --json number,title | jq -r --arg title "$TITLE" '[.[] | select(.title == $title)][0].number // empty')
+          if [ -n "$failed" ]; then
+            body=$(printf 'These parts did not finish:\n\n%s\n\nThe site keeps showing the last good data. Details: %s' "$failed" "$RUN_URL")
+            if [ -n "$open" ]; then gh issue comment "$open" --body "$body"; else gh issue create --title "$TITLE" --body "$body"; fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "The latest update finished: $RUN_URL"
+          else
+            echo 'Everything finished.'
+          fi

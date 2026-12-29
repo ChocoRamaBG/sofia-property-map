@@ -16,9 +16,9 @@ An InfinityFree-compatible React + PHP + MySQL website for looking up cadastral 
 
 ## Cities
 
-The map serves Sofia (default), Burgas (`/?city=burgas`) and Pleven (`/?city=pleven`). Changing the city opens a clean page. **Refresh Burgas and Pleven parcels and construction registers** captures each official parcel export, reads the municipal registers, builds the three snapshots, exercises the real PHP API on them and, on `main` only, publishes under `private/cities/<key>/`. It also runs monthly. Pull requests run the same capture without credentials or publication.
+The map serves Sofia (default), Burgas (`/?city=burgas`) and Pleven (`/?city=pleven`). Changing the city opens a clean page. **Refresh Burgas and Pleven parcels and construction registers** captures each official parcel export, reads the municipal registers, builds the three snapshots, exercises the real PHP API on them and, on `main` only, publishes under `private/cities/<key>/`. The registers are checked every week and the parcels once a month. Pull requests run the same capture without credentials or publication.
 
-Pleven's yearly Excel files are read from pleven.bg on every run. The open-data portal refuses GitHub's servers, so the Burgas registers are captured on an ordinary computer: run `python scripts/burgas_registers.py capture` and commit `scripts/data/burgas-registers.json.gz`. Natural persons' names are removed before the file is written. Then run the city workflow, or wait for its monthly run.
+Pleven's yearly Excel files are read from pleven.bg on every run. The open-data portal refuses GitHub's servers, so the Burgas registers are captured on an ordinary computer: run `python scripts/burgas_registers.py capture` and commit `scripts/data/burgas-registers.json.gz`. Natural persons' names are removed before the file is written. Then run the city workflow, or wait for its weekly run.
 
 To release a change that affects both code and city data: run **Publish SofiaPermits website** first, then the city workflow. Until both have run, a new city reports that its data has not been published; Sofia is unaffected. Run the city tests separately with `python scripts/test_burgas_city.py` and `python scripts/test_pleven_city.py`, because one process works on one city.
 
@@ -40,7 +40,7 @@ After changing these rules run **Publish SofiaPermits website**, then **Rebuild 
 
 ## Plans, applications, orders and restrictions (Sofia)
 
-`scripts/planning_registers.py` reads the public planning registers of nag.sofia.bg once a month (**Refresh Sofia planning registers**, also run by the monthly refresh): development plans and applications for visas and plans, planning orders, change-of-use permits, council reports, construction control orders and planned expropriations. It also keeps the official page of every permit, certificate and visa, so the plot panel links to the document itself.
+`scripts/planning_registers.py` reads the public planning registers of nag.sofia.bg once a week (**Refresh Sofia planning registers**, also run by the monthly refresh): development plans and applications for visas and plans, planning orders, change-of-use permits, council reports, construction control orders and planned expropriations. It also keeps the official page of every permit, certificate and visa, so the plot panel links to the document itself.
 
 - Every register must return as many rows as it announces, otherwise nothing is prepared.
 - A record belongs to a plot only through a full cadastral identifier that it states. The identifier of a building or unit begins with that of its plot.
@@ -58,11 +58,11 @@ After changing these rules run **Publish SofiaPermits website**, then **Rebuild 
 
 `scripts/data/register-archive.csv.gz` fills in companies the extract does not have. It comes from the Registry Agency's open data (data.egov.bg, CC0; daily change files, 2021 to 09.01.2023), holds only company facts and the date of each entry, and is never preferred to the extract. The portal does not admit automated programs, so the owner downloads its ZIP by hand and `scripts/register_archive.py --source <zip>` rebuilds the file. Keep that ZIP out of the repository: it names people.
 
-Each client and supervisor that is a company links to its official page. `scripts/company_register.py` (**Refresh company register index**, monthly) indexes the owner's extract of the Commercial Register by name: UIC, legal form, seat town and date, without persons, addresses or sole traders. `public/company-register.php` states a UIC only for exactly one match; otherwise the link opens the official search by that name.
+Each client and supervisor that is a company links to its official page. `scripts/company_register.py` (**Refresh company register index**, weekly) indexes the owner's extract of the Commercial Register by name: UIC, legal form, seat town and date, without persons, addresses or sole traders. `public/company-register.php` states a UIC only for exactly one match; otherwise the link opens the official search by that name.
 
 ## Companies by address in Burgas and Pleven
 
-`scripts/city_company_addresses.py` (**Refresh companies by address in Burgas and Pleven**, monthly) links a company to a plot only when its street and number, or its housing estate and block, belong to exactly one plot of the official cadastral export, and any stated quarters agree. No persons, contacts or apartment numbers are kept. `public/city-businesses.php` answers `business-data.php?city=…&action=plot`; the map layer of companies stays Sofia-only.
+`scripts/city_company_addresses.py` (**Refresh companies by address in Burgas and Pleven**, weekly) links a company to a plot only when its street and number, or its housing estate and block, belong to exactly one plot of the official cadastral export, and any stated quarters agree. No persons, contacts or apartment numbers are kept. `public/city-businesses.php` answers `business-data.php?city=…&action=plot`; the map layer of companies stays Sofia-only.
 
 ## Names of private clients
 
@@ -252,9 +252,15 @@ For a manual MySQL import from later Excel snapshots, use the documents-only opt
 
 Import the monthly files in filename order. The SQL uses upserts and does not delete older register observations; inspect source changes and database counts before each import.
 
+## Weekly checks, "What's new" and failure alerts
+
+**Weekly and monthly data refresh** runs every Monday at 03:17 UTC for construction registers, planning notices and companies, and on the 1st at 04:17 UTC for everything, including parcels, boundaries and statistics. Each publisher compares the prepared data with the hosted copy and publishes only a real difference. It then records the check, and what was added, in `private/news-<kind>.json` (`scripts/site_news.py`); `public/news.php` serves these to the "What's new" list. The files hold counts, plot identifiers, document types and dates, never names. `report-failure.yml` opens one GitHub issue when a scheduled update fails and closes it after the next good one. `scripts/check_hosting_storage.py` fails the run when published copies exceed 4 GB.
+
+GitHub pauses schedules of a public repository after 60 days without any commit; it emails the owner, who can turn them on again under Actions.
+
 ## Monthly refresh through GitHub
 
-InfinityFree permits [GitHub Actions FTP deployments](https://forum.infinityfree.com/t/using-github-actions-for-automatic-upload-to-infinityfree/111008). The workflow .github/workflows/monthly-registry-refresh.yml performs the work on GitHub's runner and uploads a completed dataset over verified FTPS. It runs on the first day of each month at 04:17 UTC (06:17 in Sofia in winter, 07:17 in summer). GitHub schedules can be delayed; dates shown on the website describe the actual completed capture, not the planned run.
+InfinityFree permits [GitHub Actions FTP deployments](https://forum.infinityfree.com/t/using-github-actions-for-automatic-upload-to-infinityfree/111008). The workflow .github/workflows/monthly-registry-refresh.yml performs the work on GitHub's runner and uploads a completed dataset over verified FTPS. Its complete run is on the first day of each month at 04:17 UTC (06:17 in Sofia in winter, 07:17 in summer). GitHub schedules can be delayed; dates shown on the website describe the actual completed capture, not the planned run.
 
 Configure these repository Actions secrets:
 

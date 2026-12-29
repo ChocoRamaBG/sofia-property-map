@@ -145,3 +145,14 @@ jobs:
                   output.write(f"Source capture recovered from completed daily run {os.environ['RECOVERY_RUN_ID']}; the original source timestamps are preserved.\n\n")
               output.write('Asking-price estimates, not transaction valuations. First complete live capture or a changed comparison method establishes an alert baseline. Approximate locations are reference areas, not verified property positions.\n')
           PY
+
+  report:
+    needs: [refresh]
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/report-failure.yml
+    with:
+      title: 'Daily asking-price update failed'
+      results: ${{ toJSON(needs) }}

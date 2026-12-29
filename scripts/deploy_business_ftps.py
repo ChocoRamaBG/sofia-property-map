@@ -21,6 +21,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from deploy_site_ftps import read_remote
+from site_news import growth_update, record
 
 PRIVATE = "/htdocs/private"
 ACTIVE = f"{PRIVATE}/business-active.json"
@@ -234,6 +235,14 @@ def continuity(previous: dict | None, candidate: dict) -> None:
             raise ValueError("Business refresh loses over 20% of earlier matched coverage")
 
 
+def content(manifest: dict) -> dict:
+    return {name: evidence["sha256"] for group in ("shards", "address_shards") for name, evidence in manifest.get(group, {}).items()}
+
+
+def totals(manifest: dict) -> dict:
+    return {"registers": [{"code": "companies", "records": manifest["counts"]["matched_companies"]}]}
+
+
 def put_verified(ftp: FTP_TLS, remote: str, payload: bytes, maximum: int) -> None:
     if len(payload) > maximum:
         raise ValueError("Business upload exceeds its byte limit")
@@ -337,6 +346,10 @@ def main() -> None:
         finally:
             ftp.cwd(original)
         value, manifest, pointer_raw, manifest_raw, local = candidate
+        if earlier is not None and content(earlier) == content(manifest):
+            record(ftp, "companies", None)
+            print("Nothing has changed; the active snapshot stays")
+            return
         directory = f"{SNAPSHOTS}/{value['snapshot_id']}"
         # A reused/partial snapshot directory is deliberately never overwritten.
         ftp.mkd(directory)
@@ -355,6 +368,7 @@ def main() -> None:
         put_verified(ftp, f"{directory}/manifest.json", manifest_raw, MAX_MANIFEST_BYTES)
         activate(ftp, pointer_raw, previous)
         print(f"Published {manifest['counts']['matched_companies']:,} company registered-address associations; earlier immutable snapshots retained")
+        record(ftp, "companies", growth_update(totals(earlier) if earlier else None, totals(manifest)))
 
 
 if __name__ == "__main__":
