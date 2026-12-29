@@ -1,6 +1,7 @@
 """HTTP fixtures for the standalone PHP business API; never reads real data."""
 from __future__ import annotations
 
+import gzip
 import hashlib
 import argparse
 import json
@@ -593,6 +594,24 @@ class BusinessApiTests(unittest.TestCase):
         groups[aid]["lat"]=43.5
         self.rewrite_json("addresses-000.json",groups)
         self.assertEqual(self.request({"action":"address","id":aid})[0],503)
+
+    def test_v2_compressed_search_gives_the_same_answers(self):
+        self.fixture_v2()
+        query={"action":"search","q":"Тест","limit":"40"}
+        plain=self.request(query);self.assertEqual(plain[0],200);self.assertGreater(plain[1]["total"],2)
+        viewport=self.viewport()
+        rows=json.loads((self.directory/"search-index.json").read_bytes())
+        def compressed(values,cut=0):
+            text="".join(json.dumps(row,ensure_ascii=False)+"\n" for row in values).encode()
+            raw=gzip.compress(text[:len(text)-cut]);name="search-index.jsonl.gz";(self.directory/name).write_bytes(raw)
+            self.manifest["search_index"]={"file":name,"bytes":len(raw),"sha256":sha(raw)};self.publish_manifest()
+        compressed(rows)
+        again=self.request(query);self.assertEqual((again[0],again[1]["results"],again[1]["total"]),(200,plain[1]["results"],plain[1]["total"]))
+        self.assertEqual(self.viewport()[0],viewport[0])
+        for values,cut in ((rows[:-1],0),(rows,1),([*rows[:-1],dict(rows[-1],uic=rows[0]["uic"])],0)):
+            compressed(values,cut);self.assertEqual(self.request(query)[0],503)
+        compressed(rows);path=self.directory/"search-index.jsonl.gz";raw=bytearray(path.read_bytes());raw[len(raw)//2]^=1;path.write_bytes(bytes(raw))
+        self.assertEqual(self.request(query)[0],503)
 
     def test_v2_address_hashes_and_duplicate_uics_fail_closed(self):
         aid=self.fixture_v2()
