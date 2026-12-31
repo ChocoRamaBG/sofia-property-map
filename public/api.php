@@ -1580,14 +1580,17 @@ function registry_plot_sources(string $id, array $registry): array {
         if (!isset($grouped[$code])) $grouped[$code] = array_merge(public_source($source), ['documents' => []]);
         $fallback = ($document['snapshot_file'] ?? null) === ($source['snapshot_file'] ?? null) ? $source['snapshot_date'] : null;
         $fields = development_fields($document);
+        $stored = people_stored($document['document_hash']);
+        $raw = $open ? $document['raw_fields'] : people_public_fields($document['raw_fields']);
+        if ($open && $stored !== [] && isset($raw['Възложител'])) $raw['Възложител'] = str_replace('Физическо лице — името не се показва', implode('; ', $stored), $raw['Възложител']);
         $grouped[$code]['documents'][] = [
             'id' => $document['document_hash'], 'record_key' => $document['record_key'] ?? null,
             'snapshot_date' => array_key_exists('snapshot_date', $document) ? $document['snapshot_date'] : document_snapshot_date($document['snapshot_file'] ?? null, $fallback),
             'issued_at' => $document['issued_at'] ?? null,
             'companies' => company_register(array_merge(development_investors($fields), development_supervisors($fields))),
-            'private_clients' => development_private_clients($fields) + ($open ? ['names' => people_names($document['raw_fields'])] : []),
+            'private_clients' => development_private_clients($fields) + ['stored' => $stored !== []] + ($open ? ['names' => $stored ?: people_names($document['raw_fields'])] : []),
             'facts' => document_facts($document['source_code'], $document['raw_fields']),
-            'raw_fields' => $open ? $document['raw_fields'] : people_public_fields($document['raw_fields']),
+            'raw_fields' => $raw,
         ];
     }
     return array_values($grouped);

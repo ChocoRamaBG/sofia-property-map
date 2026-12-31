@@ -344,7 +344,7 @@ class BusinessApiTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertGreater(body["total"], 0)
                 self.assertEqual(body["results"][0]["cadastral_id"], CID)
-                self.assertEqual(set(body["results"][0]), {"uic", "name", "registered_address", "cadastral_id"})
+                self.assertEqual(set(body["results"][0]), {"uic", "name", "registered_address", "cadastral_id", "lat", "lng"})
                 self.assertLessEqual(len(body["results"]), 40)
         _, body, _ = self.request({"action": "search", "q": "ТЕСТ ИМОТИ"})
         self.assertEqual(body["total"], 45)

@@ -743,3 +743,5 @@ button.map-context:hover { background: white; border-color: #a8c7b1; color: #2e7
 }
 
 .search-mode-tabs .search-tab-count { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e0146a; color: #fff; font-size: 12px; }
+
+.leaflet-control-attribution a { text-decoration: underline; }

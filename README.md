@@ -181,7 +181,7 @@ The tax/notary/registration base uses the higher of full consideration and a pro
 
 ### Daily/manual GitHub update
 
-All cloud code lives in the existing private `ChocoRamaBG/sofia-property-map` repository. `.github/workflows/daily-imot-refresh.yml` runs daily at **03:23 UTC** (06:23 Sofia in summer, 05:23 in winter). To run one complete refresh manually, open **Actions → Daily Sofia asking-price refresh → Run workflow** on `main`. The workflow fetches the verified previous state, captures every configured search, builds comparisons and changes, validates all hashes and counts, then uploads over verified FTPS using the existing `FTP_HOST`, `FTP_USER` and `FTP_PASSWORD` Actions secrets. A green completed publication automatically changes the website's dataset; no SQL import or second button is required. GitHub can delay scheduled jobs.
+All cloud code lives in the existing private `ChocoRamaBG/sofia-property-map` repository. `.github/workflows/daily-imot-refresh.yml` is started every day by **Site updates**. To run one complete refresh manually, open **Actions → Refresh Sofia asking prices → Run workflow** on `main`. The workflow fetches the verified previous state, captures every configured search, builds comparisons and changes, validates all hashes and counts, then uploads over verified FTPS using the existing `FTP_HOST`, `FTP_USER` and `FTP_PASSWORD` Actions secrets. A green completed publication automatically changes the website's dataset; no SQL import or second button is required. GitHub can delay scheduled jobs.
 
 The first complete daily capture establishes an alert baseline. Later new adverts, reduced prices and newly eligible comparisons can generate website alerts. Users save their neighborhood/type/discount preferences inside the dashboard. Preferences and seen event keys remain in that browser. While the website's browser tab is visible, the summary refreshes every minute, including the map's alert badge. There are no emails or background browser push notifications. Historical captures and captures older than 48 hours cannot alert.
 
@@ -252,11 +252,15 @@ For a manual MySQL import from later Excel snapshots, use the documents-only opt
 
 Import the monthly files in filename order. The SQL uses upserts and does not delete older register observations; inspect source changes and database counts before each import.
 
-## Weekly checks, "What's new" and failure alerts
+## One place for all updates, "What's new" and failure alerts
 
-**Weekly and monthly data refresh** runs every Monday at 03:17 UTC for construction registers, planning notices and companies, and on the 1st at 04:17 UTC for everything, including parcels, boundaries and statistics. Each publisher compares the prepared data with the hosted copy and publishes only a real difference. It then records the check, and what was added, in `private/news-<kind>.json` (`scripts/site_news.py`); `public/news.php` serves these to the "What's new" list. The files hold counts, plot identifiers, document types and dates, never names. `report-failure.yml` opens one GitHub issue when a scheduled update fails and closes it after the next good one. `scripts/check_hosting_storage.py` fails the run when published copies exceed 4 GB.
+**Site updates** (`.github/workflows/monthly-registry-refresh.yml`) is the only schedule of the site: companies and asking prices every day at 01:17 UTC, construction registers, planning notices and builder names every Monday at 03:17, and on the 1st at 04:17 also parcels, boundaries and statistics. To run it by hand choose **Actions → Site updates → Run workflow**. Every run ends with a table of its parts, deletes superseded data copies (the active and the newest three of each kind stay) and checks the hosting space and that the public company parser `ChocoRamaBG/bulgarian-company-register` is still adding data. Each publisher compares the prepared data with the hosted copy and publishes only a real difference. It then records the check, and what was added, in `private/news-<kind>.json` (`scripts/site_news.py`); `public/news.php` serves these to the "What's new" list. The files hold counts, plot identifiers, document types and dates, never names. `report-failure.yml` opens one GitHub issue when a scheduled update fails and closes it after the next good one. `scripts/check_hosting_storage.py` fails the run when published copies exceed 4 GB.
 
 GitHub pauses schedules of a public repository after 60 days without any commit; it emails the owner, who can turn them on again under Actions.
+
+## Burgas client names behind the password
+
+The public copy of the Burgas registers withholds private clients. The owner can keep their names on the hosting: run `scripts/burgas_private_names.py --input <file saved from data.egov.bg>` on an ordinary computer and upload the result as `htdocs/private/cities/burgas/people-names.json.gz`. The site shows them for one plot after the names password. The file never goes to GitHub and nothing searches it.
 
 ## Monthly refresh through GitHub
 

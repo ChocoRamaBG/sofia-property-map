@@ -145,11 +145,34 @@ def link(items: dict[str, dict], streets: dict, blocks: dict, stated: dict, stat
     return linked
 
 
-def build(linked: dict[str, list[dict]], stats: Counter, generated_at: str, commit: str) -> dict[str, bytes]:
+def positions(path: Path, wanted: set[str], stats: Counter) -> dict[str, tuple[float, float]]:
+    """A checked point inside the official outline of every linked plot."""
+    import shapefile
+    from build_boundary_snapshot import projection, transform_geometry, verified_interior_point
+    from shapely.geometry import shape
+    points = {}
+    with ZipFile(path) as archive:
+        stem = next(name for name in archive.namelist() if name.lower().endswith(".shp"))[:-4]
+        transformer = projection(archive.read(stem + ".prj").decode("utf-8"))
+        with archive.open(stem + ".shp") as shp, archive.open(stem + ".shx") as shx, shapefile.Reader(shp=shp, shx=shx) as reader:
+            for row, geometry in zip(parcels(path), reader.iterShapes(), strict=True):
+                if row["cadnum"] in wanted and geometry.shapeType == shapefile.POLYGON:
+                    original = geometry.__geo_interface__
+                    point = verified_interior_point(shape(original), shape(transform_geometry(original, transformer)), transformer)
+                    if point:
+                        points[row["cadnum"]] = point
+    stats["plots on the map"] = len(points)
+    return points
+
+
+def build(linked: dict[str, list[dict]], stats: Counter, generated_at: str, commit: str, points: dict[str, tuple[float, float]]) -> dict[str, bytes]:
     shards = defaultdict(dict)
     for identifier, rows in linked.items():
         shards[hashlib.sha256(identifier.encode()).digest()[0] % SHARDS][identifier] = rows
     files = {f"plots-{number:03d}.json.gz": gzip.compress(json.dumps(shards[number], ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(), 9, mtime=0) for number in range(SHARDS)}
+    # One small list for the map and for the search by company.
+    places = {identifier: {"lat": points[identifier][0], "lng": points[identifier][1], "address": rows[0]["registered_address"], "companies": [[row["uic"], row["name"]] for row in rows]} for identifier, rows in linked.items() if identifier in points}
+    files["map.json.gz"] = gzip.compress(json.dumps(places, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(), 9, mtime=0)
     evidence = {name: {"bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()} for name, payload in sorted(files.items())}
     identity = hashlib.sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest()[:32]
     manifest = json.dumps({"version": 1, "snapshot_id": identity, "city": CITY.key, "generated_at": generated_at, "commit": commit, "counts": dict(sorted(stats.items())),
@@ -168,14 +191,18 @@ def main() -> None:
     if CITY.key not in TOWNS or not re.fullmatch(r"[a-f0-9]{40}", args.commit):
         raise SystemExit("PERMITS_CITY must be burgas or pleven, with a full source commit")
     stats = Counter()
-    streets, blocks, stated = reference(parcels(args.archives / f"{CITY.source_key(0)}.zip"), stats)
+    archive = args.archives / f"{CITY.source_key(0)}.zip"
+    streets, blocks, stated = reference(parcels(archive), stats)
     from register_archive import rows as archive_rows
     linked = link(companies(args.source, stats, archive_rows()), streets, blocks, stated, stats)
+    points = positions(archive, set(linked), stats)
     for name, count in stats.items():
         print(f"{name}: {count}", flush=True)
     if stats["linked companies"] < 500:
         raise ValueError("Too few companies were linked")
-    files = build(linked, stats, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), args.commit)
+    if len(points) < len(linked) * 0.9:
+        raise ValueError("Too few linked plots have a position")
+    files = build(linked, stats, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), args.commit, points)
     args.output.mkdir(parents=True)
     for name, payload in files.items():
         (args.output / name).write_bytes(payload)

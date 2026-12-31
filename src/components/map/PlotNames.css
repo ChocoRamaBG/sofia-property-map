@@ -1,0 +1,5 @@
+.leaflet-plot-names-pane, .leaflet-plot-names-pane .plot-name-icon { pointer-events: none; }
+.plot-name-icon { background: none; border: 0; overflow: visible; }
+.plot-name { position: absolute; top: 9px; display: flex; gap: 5px; left: 0; width: max-content; max-width: 150px; transform: translateX(-50%); padding: 2px 7px; border-radius: 5px; background: #fffffff0; color: #14373f; box-shadow: 0 1px 3px #17323a59; font-family: Inter, system-ui, sans-serif; font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.plot-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.plot-name b { flex: none; color: #176982; }

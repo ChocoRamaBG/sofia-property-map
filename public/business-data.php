@@ -410,6 +410,13 @@ function business_search(array $snapshot): array {
         if (strpos(business_fold($row['name']), $query) === false && strpos($row['uic'], $query) === false) continue;
         $total++; if (count($results) < $limit) $results[] = $row;
     }
+    // A position lets the list open the place directly; it may be unknown.
+    $points = isset($snapshot['points_index']) ? business_json(business_bytes($snapshot['directory'] . '/points-index.json', BUSINESS_MAX_INDEX_BYTES, $snapshot['points_index'])) : [];
+    foreach ($results as &$row) {
+        $point = isset($row['address_id']) ? $addresses[$row['address_id']] : $points[$row['cadastral_id']] ?? null;
+        $row += ['lat' => $point['lat'] ?? null, 'lng' => $point['lng'] ?? null];
+    }
+    unset($row);
     return ['results' => $results, 'total' => $total, 'truncated' => $total > count($results), 'limit' => $limit];
 }
 
@@ -432,13 +439,18 @@ function business_outward_bounds(?array $bounds): ?array {
         'west' => $bounds['west'] - 0.0000001, 'east' => $bounds['east'] + 0.0000001];
 }
 
-function business_viewport(array $snapshot): array {
+function business_view(): array {
     $north = business_view_number('north', -90, 90); $south = business_view_number('south', -90, 90);
     $east = business_view_number('east', -180, 180); $west = business_view_number('west', -180, 180);
     $zoom = (int)floor(business_view_number('zoom', 0, 22)); $query = business_query(true);
     if ($north <= $south || $east <= $west) throw new InvalidArgumentException('Invalid business map bounds.');
     $level = $_GET['level'] ?? 'all';
     if (!is_string($level) || !in_array($level,['all','parcel','address'],true)) throw new InvalidArgumentException('Invalid location level.');
+    return compact('north', 'south', 'east', 'west', 'zoom', 'query', 'level');
+}
+
+function business_viewport(array $snapshot): array {
+    ['north' => $north, 'south' => $south, 'east' => $east, 'west' => $west, 'zoom' => $zoom, 'query' => $query, 'level' => $level] = business_view();
     if (!isset($snapshot['points_index']) && $snapshot['version'] === 1) throw new RuntimeException('Business map points have not been published.');
     $index = business_parcel_index($snapshot); $addresses = business_address_index($snapshot);
     $points = isset($snapshot['points_index']) ? business_json(business_bytes($snapshot['directory'] . '/points-index.json', BUSINESS_MAX_INDEX_BYTES, $snapshot['points_index'])) : [];
@@ -454,13 +466,16 @@ function business_viewport(array $snapshot): array {
     foreach ($addresses as $id=>$entry) $locations[$id] = ['lat'=>$entry['lat'],'lng'=>$entry['lng'],'registered_address'=>$entry['label'],'address_only'=>true];
     // Validate every search row and finish its digest before returning a single
     // result. A preview's forty-item limit never constrains the map selection.
-    $allCounts = []; $matchingCounts = []; $folded = business_fold($query); $seen = [];
+    $allCounts = []; $matchingCounts = []; $names = []; $folded = business_fold($query); $seen = [];
     foreach (business_search_rows($snapshot) as $row) {
         $id = business_search_record($row, $index, $addresses);
         if (isset($seen[$row['uic']])) throw new RuntimeException('Duplicate company across locations.');
         $seen[$row['uic']] = true;
         $allCounts[$id] = ($allCounts[$id] ?? 0) + 1;
-        if ($query === '' || strpos(business_fold($row['name']), $folded) !== false || strpos($row['uic'], $folded) !== false) $matchingCounts[$id] = ($matchingCounts[$id] ?? 0) + 1;
+        if ($query === '' || strpos(business_fold($row['name']), $folded) !== false || strpos($row['uic'], $folded) !== false) {
+            $matchingCounts[$id] = ($matchingCounts[$id] ?? 0) + 1;
+            $names[$id] ??= $row['name'];
+        }
     }
     if (count($allCounts) !== count($index)+count($addresses)) throw new RuntimeException('Business map company/location index inconsistent.');
     $parcelCompanies = 0;
@@ -470,6 +485,12 @@ function business_viewport(array $snapshot): array {
     $mappedCompanies = 0;
     foreach ($points as $id => $_) $mappedCompanies += $allCounts[$id];
     if ($mappedCompanies !== ($snapshot['counts']['mapped_companies'] ?? 0)) throw new RuntimeException('Business map company coverage inconsistent.');
+    return business_places($locations, $matchingCounts, $names, compact('north', 'south', 'east', 'west', 'zoom', 'query', 'level'), $snapshot['version'] === 1 ? BUSINESS_LOCATION_METHOD : 'mixed_official_locations');
+}
+
+/** Points or groups for one view, and the totals of the whole selection. */
+function business_places(array $locations, array $matchingCounts, array $names, array $view, string $method): array {
+    ['north' => $north, 'south' => $south, 'east' => $east, 'west' => $west, 'zoom' => $zoom, 'query' => $query, 'level' => $level] = $view;
     $bounds = null; $selected = []; $companyTotal = 0; $matchingCompanyTotal = 0; $matchingTotal = 0; $parcelTotal = 0; $addressTotal = 0;
     foreach ($matchingCounts as $id => $count) {
         if (!isset($locations[$id])) continue;
@@ -485,7 +506,7 @@ function business_viewport(array $snapshot): array {
     if ($zoom >= 16 && $total <= BUSINESS_MAX_VIEW_ITEMS) {
         foreach ($selected as $id => $point) {
             $addressOnly = $point['address_only']; unset($point['address_only']);
-            $items[] = ['kind'=>'point', $addressOnly ? 'address_id' : 'cadastral_id'=>$id]+$point+['location_method'=>$addressOnly ? BUSINESS_ADDRESS_LOCATION_METHOD : BUSINESS_LOCATION_METHOD];
+            $items[] = ['kind'=>'point', $addressOnly ? 'address_id' : 'cadastral_id'=>$id]+$point+['location_method'=>$addressOnly ? BUSINESS_ADDRESS_LOCATION_METHOD : BUSINESS_LOCATION_METHOD, 'company_name'=>$names[$id] ?? null];
         }
     } elseif ($total > 0) {
         do {
@@ -515,7 +536,7 @@ function business_viewport(array $snapshot): array {
     return ['items' => $items, 'total' => $total, 'company_total' => $companyTotal, 'complete' => true, 'truncated' => false,
         'matching_total' => $matchingTotal, 'matching_company_total' => $matchingCompanyTotal,
         'bounds' => business_outward_bounds($bounds), 'query' => $query, 'requested_zoom' => $zoom, 'cluster_zoom' => $clusterZoom,
-        'level'=>$level,'parcel_total'=>$parcelTotal,'address_only_total'=>$addressTotal,'location_method' => $snapshot['version'] === 1 ? BUSINESS_LOCATION_METHOD : 'mixed_official_locations'];
+        'level'=>$level,'parcel_total'=>$parcelTotal,'address_only_total'=>$addressTotal,'location_method' => $method];
 }
 
 // Sofia keeps its own richer snapshot below; other cities have a plot lookup.

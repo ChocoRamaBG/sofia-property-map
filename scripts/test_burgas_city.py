@@ -203,7 +203,7 @@ class BurgasApiTests(unittest.TestCase):
         result = subprocess.run([PHP, '-r', code, str(ROOT / 'public/development-data.php'), json.dumps(values)], capture_output=True, text=True, check=True)
         self.assertEqual([(row['count'], row['withheld']) for row in json.loads(result.stdout)], [(3, False), (2, False), (0, False), (0, False), (0, True), (1, False), (1, False)])
         documents = [row for source in self.request(action='plot', id='07079.618.5')['sources'] for row in source['documents']]
-        self.assertTrue(all(set(row['private_clients']) == {'count', 'withheld'} for row in documents))
+        self.assertTrue(all(set(row['private_clients']) == {'count', 'withheld', 'stored'} for row in documents))
         self.assertTrue(documents and all(isinstance(row['companies'], list) for row in documents))
 
     def test_chosen_plots_have_shapes_at_any_zoom(self):
@@ -222,6 +222,26 @@ class BurgasApiTests(unittest.TestCase):
         fields = plot['sources'][0]['documents'][0]['raw_fields']
         self.assertEqual(fields['Възложител'], registers.WITHHELD)
         self.assertEqual(plot['sources'][0]['documents'][0]['issued_at'], '2026-12-02')
+
+    def test_stored_names_need_the_password(self):
+        import gzip
+        found = {}
+        for file in captured_registers()['files']:
+            registers.documents(file, STAMP, registers.Counter(), found)
+        self.assertEqual(list(found.values()), [['С. Димитрова и И. Димитров']])
+        stored, access = self.root / 'private/cities/burgas/people-names.json.gz', self.root / 'private/people-access.php'
+        stored.write_bytes(gzip.compress(json.dumps(found, ensure_ascii=False).encode()))
+        access.write_text("<?php return ['password_hash' => '" + subprocess.run([PHP, '-r', "echo password_hash('x', PASSWORD_BCRYPT, ['cost' => 4]);"], capture_output=True, text=True, check=True).stdout + "'];")
+        try:
+            locked = self.request(action='plot', id='07079.618.1')
+            self.assertNotIn('Димитров', json.dumps(locked, ensure_ascii=False))
+            self.assertTrue(locked['sources'][0]['documents'][0]['private_clients']['stored'])
+            self.assertFalse(self.request(action='search', q='Димитров').get('results'))
+            code = "require $argv[1].'/people-access.php'; $_COOKIE[PEOPLE_COOKIE]=people_token(time()+600, people_hash()); require $argv[1].'/fixture.php'; $_GET=['city'=>'burgas','action'=>'plot','id'=>'07079.618.1']; include $argv[1].'/api.php';"
+            document = json.loads(subprocess.run([PHP, '-r', code, str(self.root)], capture_output=True, text=True, check=True).stdout)['sources'][0]['documents'][0]
+            self.assertEqual((document['private_clients']['names'], document['raw_fields']['Възложител']), (['С. Димитрова и И. Димитров'], 'С. Димитрова и И. Димитров'))
+        finally:
+            stored.unlink(); access.unlink()
 
     def test_boundaries_and_search(self):
         shape = self.request(action='boundaries', north=42.502, south=42.499, east=27.503, west=27.499, zoom=17)

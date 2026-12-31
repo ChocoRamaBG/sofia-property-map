@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { withCity } from '@/lib/city';
 
 export default function useBusinessViewport(bounds, query = '', active = false, level = 'all') {
   const viewKey = bounds ? [bounds.north, bounds.south, bounds.east, bounds.west, bounds.zoom].map((value) => Number(value).toFixed(4)).join('|') : null;
@@ -8,7 +9,7 @@ export default function useBusinessViewport(bounds, query = '', active = false, 
     staleTime: 30000,
     placeholderData: (previous, previousQuery) => previousQuery?.queryKey[2] === query && previousQuery?.queryKey[3] === level ? previous : undefined,
     queryFn: async ({ signal }) => {
-      const url = new URL('./business-data.php', window.location.href);
+      const url = withCity(new URL('./business-data.php', window.location.href));
       url.searchParams.set('action', 'viewport');
       url.searchParams.set('level', level);
       Object.entries(bounds).forEach(([key, value]) => url.searchParams.set(key, String(value)));

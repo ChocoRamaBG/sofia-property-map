@@ -10,6 +10,9 @@ on:
       results:
         type: string
         required: true
+      parts:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -24,7 +27,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TITLE: ${{ inputs.title }}
+          TITLE: ${{ inputs.title }}${{ inputs.parts == 'daily' && ' (daily)' || '' }}
           RESULTS: ${{ inputs.results }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |

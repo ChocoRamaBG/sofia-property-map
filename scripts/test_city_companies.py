@@ -35,8 +35,8 @@ class CityCompanyTests(unittest.TestCase):
             self.assertFalse(any(part in text for part in ("0888", "ап.", "вх.", "raw")), text)
 
     def test_snapshot_and_reply(self):
-        stats = Counter({"linked companies": 1})
-        files = c.build(link("ул. Примерна № 5"), stats, "2026-12-29T00:00:00Z", "a" * 40)
+        stats = Counter({"linked companies": 1, "companies in the city": 2})
+        files = c.build(link("ул. Примерна № 5"), stats, "2026-12-29T00:00:00Z", "a" * 40, {"07079.1.1": (42.5, 27.46)})
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             for name in ("city.php", "city-businesses.php", "business-data.php"):
@@ -47,7 +47,7 @@ class CityCompanyTests(unittest.TestCase):
             for name, payload in files.items():
                 (target / name).write_bytes(payload)
             (private / "addresses-active.json").write_bytes(files["addresses-active.json"])
-            self.assertEqual(len(read_candidate(target, "addresses")[3]), c.SHARDS)
+            self.assertEqual(len(read_candidate(target, "addresses")[3]), c.SHARDS + 1)
 
             def ask(**query):
                 code = "$_GET=json_decode($argv[1],true); $_SERVER['REQUEST_METHOD']='GET'; require $argv[2];"
@@ -56,7 +56,14 @@ class CityCompanyTests(unittest.TestCase):
             reply = ask(city="burgas", action="plot", id="07079.1.1", offset="0", limit="20")
             self.assertEqual((reply["total"], reply["companies"][0]["registered_address"], reply["companies"][0]["match_method"]), (1, "гр. Бургас, ул. Примерна № 5", "cadastre_address"))
             self.assertEqual(ask(city="burgas", action="plot", id="07079.9.9")["total"], 0)
-            for query in ({"id": "68134.1.1"}, {"id": "07079.1.1", "limit": "0"}, {"id": "07079.1.1", "action": "viewport"}):
+            view = {"city": "burgas", "action": "viewport", "north": "42.6", "south": "42.4", "east": "27.6", "west": "27.3"}
+            near = ask(**view, zoom="17")
+            self.assertEqual((near["items"][0]["cadastral_id"], near["items"][0]["company_name"], near["company_total"], near["coverage"]["counts"]["city_candidates"]), ("07079.1.1", "ПРИМЕР", 1, 2))
+            self.assertEqual(ask(**view, zoom="11")["items"][0]["kind"], "cluster")
+            self.assertEqual(ask(**view, zoom="17", q="друго")["total"], 0)
+            self.assertEqual(ask(city="burgas", action="search", q="пример")["results"][0]["cadastral_id"], "07079.1.1")
+            self.assertEqual(ask(city="burgas", action="search", q="п")["status"], "invalid_request")
+            for query in ({"id": "68134.1.1"}, {"id": "07079.1.1", "limit": "0"}, {"id": "07079.1.1", "action": "viewport"}, {"id": "07079.1.1", "action": "other"}):
                 self.assertEqual(ask(**({"city": "burgas", "action": "plot"} | query))["status"], "invalid_request")
             self.assertEqual(ask(city="pleven", action="plot", id="56722.1.1")["status"], "unavailable")
 

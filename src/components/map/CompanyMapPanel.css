@@ -49,3 +49,14 @@
 .company-map-coverage-body small { grid-column:1/-1; color:#5f6e66; font-size:12px; }
 .company-map-coverage-body > p { margin:6px 0 0; color:#5b6d62; font-size:12px; line-height:1.65; }
 @media (max-width:767px) { .company-map-input input { font-size:16px; } }
+.company-results { margin-top: 10px; }
+.company-results ul { max-height: 340px; overflow-y: auto; border: 1px solid #d8e4e3; border-radius: 9px; background: #fff; }
+.company-results li + li { border-top: 1px solid #e6eeeb; }
+.company-results li button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 8px 10px 8px 12px; text-align: left; color: #274d50; }
+.company-results li button:hover:not(:disabled) { background: #f0f7f8; }
+.company-results li button:focus-visible { outline-offset: -2px; }
+.company-results span { flex: 1; min-width: 0; }
+.company-results strong { display: block; font-size: 13px; line-height: 1.45; }
+.company-results small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: #586f6b; }
+.company-results svg { flex: none; }
+.company-results p { margin-top: 7px; font-size: 12px; line-height: 1.6; color: #586f6b; }
