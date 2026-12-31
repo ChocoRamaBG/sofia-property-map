@@ -4,7 +4,7 @@
 Authorized by the owner on 31.12.2026. For every kind of data in every city the
 active copy and the three newest complete copies stay. Only directories with a
 snapshot name directly inside a known "<kind>-snapshots" directory are touched.
-A copy without a manifest can be an upload in progress and stays for a week.
+A copy without a finished index can be an upload in progress and stays.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import json
 import os
 import re
 import ssl
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from ftplib import FTP_TLS, error_perm
 
 from check_hosting_storage import entries
@@ -23,17 +23,16 @@ from deploy_site_ftps import read_remote
 KINDS = ("addresses", "boundary", "business", "cadastre", "company", "market", "planning", "registry")
 KEEP = 3
 POINTERS = {"boundary": "boundaries-active.json"}
-UNFINISHED = timedelta(days=7)
 SNAPSHOT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{7,80}")
 
 
-def choose(copies: dict[str, datetime | None], active: str, now: datetime, seen: dict[str, datetime] | None = None) -> list[str]:
-    """Names to delete. None marks a copy without a manifest."""
+def choose(copies: dict[str, datetime | None], active: str) -> list[str]:
+    """Names to delete. None marks an unfinished copy."""
     if active not in copies or copies[active] is None:
         raise ValueError("The active copy is missing or incomplete; nothing is deleted")
     complete = sorted((name for name, moment in copies.items() if moment), key=lambda name: (copies[name], name), reverse=True)
     kept = {active, *complete[:KEEP]}
-    return sorted(name for name, moment in copies.items() if name not in kept and (moment or (seen or {}).get(name, now)) < (now if moment else now - UNFINISHED))
+    return sorted(name for name in complete if name not in kept)
 
 
 def modified(ftp: FTP_TLS, path: str) -> datetime | None:
@@ -70,7 +69,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--delete", action="store_true", help="Without this the copies are only listed")
     args = parser.parse_args()
-    now, freed = datetime.now(timezone.utc), 0
+    freed = 0
     with FTP_TLS(context=ssl.create_default_context(), timeout=90) as ftp:
         ftp.connect(os.environ["FTP_HOST"], 21)
         ftp.login(os.environ["FTP_USER"], os.environ["FTP_PASSWORD"])
@@ -90,7 +89,7 @@ def main() -> None:
                 if not SNAPSHOT.fullmatch(active) or not all(map(SNAPSHOT.fullmatch, folders)):
                     raise ValueError(f"Unexpected names in {root}")
                 copies = {name: modified(ftp, f"{root}/{name}") for name in folders}
-                unwanted = choose(copies, active, now)
+                unwanted = choose(copies, active)
                 size = 0
                 for name in unwanted:
                     # Read again: a new publication must never lose its copy.
