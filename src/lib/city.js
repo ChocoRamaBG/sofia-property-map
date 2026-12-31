@@ -18,7 +18,7 @@ export const CITIES = {
   pleven: {
     key: 'pleven', bg: 'Плевен', en: 'Pleven', center: [43.4125, 24.6175], zoom: 13, overviewZoom: 12,
     parcelId: /^56722\.\d{1,6}\.\d{1,6}$/, registers: ['building_permits', 'exploitation_certificates'],
-    offers: false, companies: true, companyAddresses: true, market: false, planning: true, supervisors: false,
+    offers: false, companies: true, companyAddresses: true, market: false, planning: true, supervisors: false, builders: false,
     registerUrl: 'https://pleven.bg/bg/registar-za-izdadenite-udostovereniya-za-vavezhdane-v-eksploatatsiya/registar-za-izdadenite-udostovereniya-za-vavezhdane-v-eksploatatsiya',
     addressExample: { bg: 'Напр. ул. Васил Левски 150, Плевен', en: 'e.g. 150 Vasil Levski Street, Pleven' },
   },
