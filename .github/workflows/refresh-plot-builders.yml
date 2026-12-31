@@ -1,0 +1,48 @@
+name: Refresh builder names on the map
+
+on:
+  workflow_call:
+    secrets:
+      FTP_HOST:
+        required: true
+      FTP_USER:
+        required: true
+      FTP_PASSWORD:
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plot-builders
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        city: [sofia, burgas, pleven]
+    env:
+      PERMITS_CITY: ${{ matrix.city }}
+      PYTHONUNBUFFERED: '1'
+      FTP_HOST: ${{ secrets.FTP_HOST }}
+      FTP_USER: ${{ secrets.FTP_USER }}
+      FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+    steps:
+      - name: Check out the label builder
+        uses: actions/checkout@v6
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Read the published registers
+        run: python scripts/deploy_registry_ftps.py fetch --output "$RUNNER_TEMP/registry.json"
+      - name: Choose one company for each plot
+        run: python scripts/plot_builders.py --registry "$RUNNER_TEMP/registry.json" --output seed/builders
+      - name: Publish the verified labels
+        run: python scripts/deploy_planning_ftps.py --kind builders --input seed/builders

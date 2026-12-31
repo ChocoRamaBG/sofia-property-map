@@ -1,9 +1,7 @@
-name: Daily Sofia asking-price refresh
+name: Refresh Sofia asking prices
 
 on:
-  schedule:
-    # 06:23 Sofia in summer; 05:23 in winter. GitHub may delay scheduled jobs.
-    - cron: '23 3 * * *'
+  # Started every day by "Site updates".
   workflow_dispatch:
     inputs:
       reuse_capture_run_id:
@@ -148,7 +146,7 @@ jobs:
 
   report:
     needs: [refresh]
-    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    if: ${{ !cancelled() && inputs.reuse_capture_run_id == '' && inputs.reuse_enriched_run_id == '' }}
     permissions:
       contents: read
       issues: write

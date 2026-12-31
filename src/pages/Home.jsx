@@ -279,6 +279,12 @@ export default function Home() {
     setSelected(plot); setReturnToDevelopment(true); changeWorkspace('map');
     pendingMapNavigation.current = { kind: 'point', ...plot, zoom: 17, generation: navigationGeneration.current };
   }, [changeWorkspace, changeMapDataset]);
+  const openCompany = useCallback((row) => {
+    navigationGeneration.current += 1;
+    setSelected(row); setSearchOpen(false);
+    setBusinessFitRequest(null);
+    mapRef.current?.setView([Number(row.lat), Number(row.lng)], 18, { animate: false });
+  }, []);
   const backToDevelopment = useCallback(() => {
     setSelected(null); setReturnToDevelopment(false); changeWorkspace('activity');
   }, [changeWorkspace]);
@@ -548,7 +554,7 @@ export default function Home() {
     </div> : <p className="map-sidebar-title">{lang === 'bg' ? `Имоти в ${CITY.bg}` : `Properties in ${CITY.en}`}</p>}
     {!isMobile && <button type="button" className="map-sidebar-collapse" onClick={() => setSidebarCollapsed(true)} title={lang === 'bg' ? 'Скрий панела за по-голяма карта' : 'Hide the panel for a larger map'} aria-label={lang === 'bg' ? 'Скрий страничния панел' : 'Hide the side panel'} aria-controls="map-sidebar"><PanelLeftClose size={19} aria-hidden="true" /></button>}
     </div>
-    <div hidden={mapDataset !== 'companies'}><CompanyMapPanel panelRef={companyPanel} draft={businessMapDraft} onDraftChange={setBusinessMapDraft} query={businessMapQuery} level={businessMapLevel} onLevelChange={changeBusinessMapLevel} onApply={applyBusinessMapQuery} onShowAll={() => applyBusinessMapQuery('', 'all')} data={businessViewport.data} loading={businessViewport.isLoading} error={businessViewport.apiError} onRetry={businessViewport.refetch} /></div>
+    <div hidden={mapDataset !== 'companies'}><CompanyMapPanel panelRef={companyPanel} draft={businessMapDraft} onDraftChange={setBusinessMapDraft} query={businessMapQuery} level={businessMapLevel} onLevelChange={changeBusinessMapLevel} onApply={applyBusinessMapQuery} onShowAll={() => applyBusinessMapQuery('', 'all')} data={businessViewport.data} loading={businessViewport.isLoading} error={businessViewport.apiError} onRetry={businessViewport.refetch} onOpenCompany={openCompany} /></div>
     <div hidden={mapDataset !== 'properties'}>
     <div className="search-mode-tabs" role="tablist" onKeyDown={handleSearchTabKeys} aria-label={lang === 'bg' ? 'Начин на търсене' : 'Search method'}>
       <button type="button" id="records-search-tab" role="tab" tabIndex={searchTab === 'records' ? 0 : -1} aria-selected={searchTab === 'records'} aria-controls="records-search-panel" onClick={() => { navigationGeneration.current += 1; pendingAddressNavigation.current = null; setAddressRequest(null); setSearchTab('records'); }}>{lang === 'bg' ? 'Търсене' : 'Search'}</button>

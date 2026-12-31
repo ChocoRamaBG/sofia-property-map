@@ -4,12 +4,15 @@ import { divIcon, svg } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { CITY } from '@/lib/city';
 import { useI18n } from '@/lib/i18n';
+import usePlotBuilders from '@/hooks/usePlotBuilders';
 import { displayCount, pointType, REGISTER_COLORS } from '@/lib/registerUi';
 import DocumentPins from './DocumentPins';
 import MyPlotsLayer from './MyPlotsLayer';
+import PlotNames, { outlineCentre } from './PlotNames';
 import ParcelGeometryLayer, { useParcelGeometry } from './ParcelGeometryLayer';
 
 const EMPTY_GEOMETRY = { type: 'FeatureCollection', features: [] };
+const NAMES_ZOOM = 18;
 const pointIdentity = (item) => item?.cadastral_id || item?.address_id || null;
 
 const TILES = {
@@ -77,6 +80,18 @@ export default function MapView({
   const visiblePoints = onlyMyPlots ? [] : (geometryReady ? geometry.data.fallback_points : parcels).filter((item) => !myIds.has(item.cadastral_id));
   const selectedInGeometry = geometryReady && geometry.data.features.some((feature) => feature.properties.cadastral_id === selectedKey);
   useEffect(() => { onBoundaryStatusChange?.(parcelMode === 'boundaries' ? geometry.status : null); }, [onBoundaryStatusChange, parcelMode, geometry.status]);
+  const named = Number(bounds?.zoom) >= (businesses ? NAMES_ZOOM - 1 : NAMES_ZOOM);
+  const places = useMemo(() => {
+    if (!named) return [];
+    const points = visiblePoints.filter((item) => item.kind !== 'cluster' && Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng))).map((item) => ({ id: pointIdentity(item), lat: Number(item.lat), lng: Number(item.lng), name: item.company_name, count: item.company_count }));
+    const outlines = geometryReady ? geometry.data.features.map((feature) => ({ id: feature.properties.cadastral_id, ...outlineCentre(feature.geometry) })).filter((item) => item.lat) : [];
+    return [...points, ...outlines];
+  }, [named, parcels, geometryReady, geometry.data, onlyMyPlots, dataMode]);
+  const builders = usePlotBuilders(places.map((item) => item.id), named && !businesses);
+  const names = places.flatMap((item) => {
+    const [name, more] = businesses ? [item.name, item.count - 1] : builders[item.id] || [];
+    return name ? [{ ...item, name, more }] : [];
+  });
   const tiles = TILES[baseLayer] || TILES.standard;
   const selectedInView = selectedInGeometry || visiblePoints.some((item) => pointIdentity(item) === selectedKey);
   const selectedOutside = !selectedInView && !myIds.has(selectedKey) && selectedParcel?.lat != null && selectedParcel?.lng != null && Number.isFinite(Number(selectedParcel.lat)) && Number.isFinite(Number(selectedParcel.lng)) ? selectedParcel : null;
@@ -90,6 +105,7 @@ export default function MapView({
       <MyPlotsLayer items={myPlots} selectedKey={selectedKey} onSelect={onSelect} />
       {selectedParcel && documents.length > 1 && <DocumentPins plot={selectedParcel} items={documents} activeId={documentId || documents[0].id} onSelect={onDocumentSelect} />}
       <Pane name="parcel-points" style={{ zIndex: 430 }} />
+      <PlotNames items={names} selectedKey={selectedKey} />
       {visiblePoints.map((item, index) => {
         const cluster = item.kind === 'cluster';
         const identity = pointIdentity(item);
@@ -127,7 +143,7 @@ export default function MapView({
               mouseover: () => onHover(identity),
               mouseout: () => onHover(null),
             }}>
-            <Tooltip direction="top" offset={[0, -4]} className={businesses ? 'parcel-fallback-tooltip company-point-tooltip' : parcelMode === 'boundaries' ? 'parcel-fallback-tooltip' : undefined}><strong>{addressOnly ? item.registered_address || item.label || pick('Официален адрес', 'Official address') : item.cadastral_id}</strong><span className="point-tooltip-status">{businesses ? pick(`${displayCount(item.company_count, lang)} фирми с регистриран адрес`, `${displayCount(item.company_count, lang)} companies with a registered address`) : t(`legend.${type}`)}</span>{businesses ? <span>{addressOnly ? pick('Официална общинска адресна точка · парцелът не е установен.', 'Official municipal address point · parcel not established.') : pick('Точка в кадастралния имот · отворете за фирмените данни.', 'Point inside the cadastral plot · open for company details.')}</span> : parcelMode === 'boundaries' && <span>{fallbackHelp}</span>}</Tooltip>
+            <Tooltip direction="top" offset={[0, -4]} className={businesses ? 'parcel-fallback-tooltip company-point-tooltip' : parcelMode === 'boundaries' ? 'parcel-fallback-tooltip' : undefined}><strong>{addressOnly ? item.registered_address || item.label || pick('Официален адрес', 'Official address') : item.cadastral_id}</strong>{businesses && item.company_name && <span className="point-tooltip-status">{item.company_name}{item.company_count > 1 && ` +${item.company_count - 1}`}</span>}<span className="point-tooltip-status">{businesses ? pick(`${displayCount(item.company_count, lang)} фирми с регистриран адрес`, `${displayCount(item.company_count, lang)} companies with a registered address`) : t(`legend.${type}`)}</span>{businesses ? <span>{addressOnly ? pick('Официална общинска адресна точка · парцелът не е установен.', 'Official municipal address point · parcel not established.') : pick('Точка в кадастралния имот · отворете за фирмените данни.', 'Point inside the cadastral plot · open for company details.')}</span> : parcelMode === 'boundaries' && <span>{fallbackHelp}</span>}</Tooltip>
           </CircleMarker>
         );
       })}

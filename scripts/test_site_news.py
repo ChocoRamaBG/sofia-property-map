@@ -60,6 +60,12 @@ class NewsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             news.record(host, "../x", None)
 
+    def test_daily_company_checks_share_one_entry_a_week(self):
+        history = None
+        for day in range(1, 11):
+            history = news.add(history, {"counts": {"companies": 5}, "changed": 0, "items": []}, f"2027-01-{day:02d}T02:00:00+00:00", True)
+        self.assertEqual([update["counts"]["companies"] for update in history["updates"]], [15, 35])
+
     def test_dates_and_positions_are_not_a_change_but_reading_rules_are(self):
         def index(position=0, tag=1, day="2026-12-01"):
             return json.dumps({"reference_format": "f", "generated_at": day, "sources": [{"code": "building_permits", "snapshot_date": day}], "filter_facets": {"version": 3, "values": [[None, None, 0, 0], [None, None, 0, tag]]},

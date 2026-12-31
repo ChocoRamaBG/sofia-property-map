@@ -20,7 +20,7 @@ from check_hosting_storage import entries
 from city_profiles import PROFILES
 from deploy_site_ftps import read_remote
 
-KINDS = ("addresses", "boundary", "business", "cadastre", "company", "market", "planning", "registry")
+KINDS = ("addresses", "boundary", "builders", "business", "cadastre", "company", "market", "planning", "registry")
 KEEP = 3
 POINTERS = {"boundary": "boundaries-active.json"}
 SNAPSHOT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{7,80}")

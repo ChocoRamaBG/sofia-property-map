@@ -55,6 +55,7 @@ jobs:
           php -l public/people-access.php
           php -l public/company-register.php
           php -l public/city-businesses.php
+          php -l public/plot-builders.php
           php -l public/boundary-data.php
           php -l public/parcel-catalogue.php
           php -l public/business-data.php
@@ -74,6 +75,8 @@ jobs:
           python scripts/test_people_access.py
           python scripts/test_company_register.py
           PERMITS_CITY=burgas python scripts/test_city_companies.py
+          PERMITS_CITY=burgas python scripts/test_plot_builders.py
+          python scripts/test_prune_snapshots.py
           pnpm run build
       - name: Stage compatible read-only PHP APIs
         if: ${{ inputs.api_only == true }}

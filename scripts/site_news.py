@@ -9,7 +9,7 @@ import io
 import json
 import posixpath
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from city_profiles import CITY
@@ -19,6 +19,7 @@ KINDS = ("registry", "planning", "companies")
 MAX_BYTES = 512 * 1024
 MAX_UPDATES = 26  # Half a year of weekly updates.
 MAX_ITEMS = 60
+GATHER = timedelta(days=7)
 
 
 def registry_update(previous: list[dict], current: list[dict]) -> dict | None:
@@ -59,9 +60,16 @@ def growth_update(previous: dict | None, manifest: dict) -> dict | None:
     return {"counts": grown, "changed": 0, "items": []} | ({"labels": labels} if labels else {})
 
 
-def add(history: dict | None, update: dict | None, now: str) -> dict:
+def add(history: dict | None, update: dict | None, now: str, gather: bool = False) -> dict:
     history = history or {"version": 1, "updates": []}
-    updates = ([{"at": now, **update}] if update else []) + history["updates"]
+    earlier = history["updates"]
+    # Companies are checked every day; one entry then covers a week.
+    if update and gather and earlier and datetime.fromisoformat(now) - datetime.fromisoformat(earlier[0]["at"]) < GATHER:
+        since = earlier[0].get("since", earlier[0]["at"])
+        if datetime.fromisoformat(now) - datetime.fromisoformat(since) < GATHER:
+            update = update | {"since": since, "counts": dict(Counter(earlier[0]["counts"]) + Counter(update["counts"]))}
+            earlier = earlier[1:]
+    updates = ([{"at": now, **update}] if update else []) + earlier
     return {"version": 1, "checked_at": now, "updates": updates[:MAX_UPDATES]}
 
 
@@ -72,7 +80,7 @@ def record(ftp, kind: str, update: dict | None) -> None:
     path = f"{CITY.private}/news-{kind}.json"
     names = {posixpath.basename(name.rstrip("/")) for name in ftp.nlst(CITY.private)}
     history = json.loads(read_remote(ftp, path, MAX_BYTES)) if posixpath.basename(path) in names else None
-    payload = json.dumps(add(history, update, datetime.now(timezone.utc).isoformat(timespec="seconds")), ensure_ascii=False, separators=(",", ":")).encode()
+    payload = json.dumps(add(history, update, datetime.now(timezone.utc).isoformat(timespec="seconds"), kind == "companies"), ensure_ascii=False, separators=(",", ":")).encode()
     if len(payload) > MAX_BYTES:
         raise ValueError("The news file exceeds its limit")
     temporary = f"{path}.{uuid4().hex}.pending"

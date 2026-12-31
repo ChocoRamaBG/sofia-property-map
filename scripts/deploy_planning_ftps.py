@@ -25,7 +25,7 @@ from site_news import growth_update, record
 
 PRIVATE = CITY.private
 KIND = "planning"  # Also used for the company register, which all cities share.
-NAME = re.compile(r"(?:index\.txt|plots-[0-9]{3}\.json|list-[a-z]+-[0-9]{2}\.jsonl|names-[0-9]{3}\.json)\.gz")
+NAME = re.compile(r"(?:index\.txt|plots-[0-9]{3}\.json|list-[a-z]+-[0-9]{2}\.jsonl|names-[0-9]{3}\.json|map\.json)\.gz")
 
 
 def read_pointer(payload: bytes) -> dict:
@@ -66,9 +66,9 @@ def put(ftp: FTP_TLS, remote: str, payload: bytes) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
-    parser.add_argument("--kind", choices=["planning", "company", "addresses"], default=KIND)
+    parser.add_argument("--kind", choices=["planning", "company", "addresses", "builders"], default=KIND)
     args = parser.parse_args()
-    news = "companies" if args.kind == "addresses" else "planning"
+    news = {"addresses": "companies", "planning": "planning"}.get(args.kind)
     kind, private = args.kind, PRIVATE_ROOT if args.kind == "company" else PRIVATE
     active_path, snapshots = f"{private}/{kind}-active.json", f"{private}/{kind}-snapshots"
     manifest, manifest_payload, pointer_payload, files = read_candidate(args.input, kind)
@@ -95,7 +95,7 @@ def main() -> None:
             previous = json.loads(hosted)
             if active["snapshot_id"] == manifest["snapshot_id"]:
                 print("Nothing has changed")
-                if kind != "company":
+                if news:
                     record(ftp, news, None)
                 return
         check_continuity(previous, manifest)
@@ -122,7 +122,7 @@ def main() -> None:
         if read_remote(ftp, active_path, 1024) != pointer_payload:
             raise ValueError("The planning pointer was not activated")
         print(f"Published {kind} snapshot {manifest['snapshot_id']}")
-        if kind != "company":
+        if news:
             record(ftp, news, growth_update(previous, manifest))
 
 
