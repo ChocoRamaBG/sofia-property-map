@@ -524,12 +524,25 @@ export default function Home() {
     }).finally(() => { if (request === searchRequest.current) setSearching(false); });
     return () => { controller.abort(); };
   }, [filters]);
+  // On medium screens the details lie over the map; keep the open plot beside them.
+  useEffect(() => {
+    if (!map || isMobile || selected?.lat == null || selected?.lng == null) return undefined;
+    const timer = window.setTimeout(() => {
+      const panel = document.querySelector('.workspace-details');
+      if (!panel || workspaceRef.current !== 'map') return;
+      const stage = map.getContainer().getBoundingClientRect();
+      const free = panel.getBoundingClientRect().left - stage.left;
+      const { x } = map.latLngToContainerPoint([Number(selected.lat), Number(selected.lng)]);
+      if (free > 200 && free < stage.width && x > free - 80 && x < stage.width) map.panBy([x - free / 2, 0]);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [map, isMobile, selected?.cadastral_id, selected?.address_id, selected?.lat, selected?.lng]);
   const handleSelectResult = useCallback((result) => {
     navigationGeneration.current += 1; pendingAddressNavigation.current = null;
     trackEvent('property_open', { entry_point: 'search' });
     rememberSearchView(result);
     setSearchOpen(false); setSelected(result);
-    if (map && result.lat != null && result.lng != null) map.flyTo([Number(result.lat), Number(result.lng)], 18);
+    if (map && result.lat != null && result.lng != null) map.setView([Number(result.lat), Number(result.lng)], 18, { animate: false });
     else if (result.lat != null && result.lng != null) pendingMapNavigation.current = { kind: 'point', ...result, zoom: 18, generation: navigationGeneration.current };
   }, [map, rememberSearchView]);
   const handleLocate = useCallback(() => {
