@@ -40,7 +40,7 @@ export default function DocumentCompanies({ sources, links, access, onAccessChan
   const hasCertificate = sources.some((source) => source.code.startsWith('exploitation_certificates') && source.documents?.length);
   // The permit with the most named persons: adding permits up would count people twice.
   const people = permits.flatMap((source) => (source.documents || []).map((document) => ({ code: source.code, page: officialPage(links, source.code, document.record_key), ...document.private_clients })))
-    .sort((a, b) => (b.count || 0) - (a.count || 0) || Number(Boolean(b.withheld)) - Number(Boolean(a.withheld)))[0];
+    .sort((a, b) => (b.count || 0) - (a.count || 0) || Number(Boolean(b.stored)) - Number(Boolean(a.stored)) || Number(Boolean(b.withheld)) - Number(Boolean(a.withheld)))[0];
   const persons = privateClients(people, lang);
   // Each person once, with the newest document that names them.
   const names = new Map();
@@ -68,10 +68,10 @@ export default function DocumentCompanies({ sources, links, access, onAccessChan
       <div><strong>{person.name}</strong><small>{pick('Частно лице', 'Private person')}</small>{person.date && <small>{pick('По документ от', 'In a document of')} {displayDate(person.date, lang)}</small>}</div>
       {documentButton(person, pick(`Отвори документа, в който е посочено лицето ${person.name}`, `Open the document that names ${person.name}`))}
     </li>)}{persons && names.size === 0 && <li>
-      <div><strong>{clients.length > 0 ? pick(`и ${persons.toLocaleLowerCase('bg')}`, `and ${persons.toLowerCase()}`) : persons}</strong><small>{people.count ? pick('Имената са в официалния документ', 'The names are in the official document') : pick(`Сайтът не пази имена за ${CITY.bg}. Паролата не ги показва.`, `The site keeps no names for ${CITY.en}. The password does not show them.`)}</small></div>
+      <div><strong>{clients.length > 0 ? pick(`и ${persons.toLocaleLowerCase('bg')}`, `and ${persons.toLowerCase()}`) : persons}</strong><small>{people.count || people.stored ? pick('Имената са в официалния документ', 'The names are in the official document') : pick(`Сайтът не пази имена за ${CITY.bg}. Паролата не ги показва.`, `The site keeps no names for ${CITY.en}. The password does not show them.`)}</small></div>
       {documentButton(people)}
     </li>}</ul> : <p>{pick('Не е посочен в наличните документи.', 'Not named in the available documents.')}</p>}
-    {people?.count > 0 && onAccessChange && <PeopleAccess access={access} onChange={onAccessChange} />}
+    {(people?.count > 0 || people?.stored) && onAccessChange && <PeopleAccess access={access} onChange={onAccessChange} />}
     <h4><ShieldCheck size={14} aria-hidden="true" />{pick('Строителен надзор', 'Construction supervision')}</h4>
     {supervisors.length > 0 ? <ul>{supervisors.map(row)}</ul> : <p>{noSupervisor}</p>}
     <p className="document-companies-note">{pick('Фирмата, която изпълнява строежа, не се публикува в тези регистри.', 'These registers do not publish the company that carries out the works.')}</p>

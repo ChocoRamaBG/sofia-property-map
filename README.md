@@ -258,6 +258,10 @@ Import the monthly files in filename order. The SQL uses upserts and does not de
 
 GitHub pauses schedules of a public repository after 60 days without any commit; it emails the owner, who can turn them on again under Actions.
 
+## Burgas client names behind the password
+
+The public copy of the Burgas registers withholds private clients. The owner can keep their names on the hosting: run `scripts/burgas_private_names.py --input <file saved from data.egov.bg>` on an ordinary computer and upload the result as `htdocs/private/cities/burgas/people-names.json.gz`. The site shows them for one plot after the names password. The file never goes to GitHub and nothing searches it.
+
 ## Monthly refresh through GitHub
 
 InfinityFree permits [GitHub Actions FTP deployments](https://forum.infinityfree.com/t/using-github-actions-for-automatic-upload-to-infinityfree/111008). The workflow .github/workflows/monthly-registry-refresh.yml performs the work on GitHub's runner and uploads a completed dataset over verified FTPS. Its complete run is on the first day of each month at 04:17 UTC (06:17 in Sofia in winter, 07:17 in summer). GitHub schedules can be delayed; dates shown on the website describe the actual completed capture, not the planned run.

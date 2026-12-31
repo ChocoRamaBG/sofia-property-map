@@ -271,9 +271,9 @@ def layout(rows: list[list], code: str, resource: str = "") -> tuple[dict[int, s
     return fields, start
 
 
-def public_applicant(text: str) -> str:
-    """Keep organisations; never publish the name of a natural person."""
-    kept, withheld = [], False
+def applicants(text: str) -> tuple[list[str], list[str]]:
+    """The organisations and everybody else in one applicant cell."""
+    kept, people = [], []
     for part in re.split(r"[;\n]|\s(?=[0-9]\s?\.\s?[^0-9\s])|,(?![^„“\"]*[“\"])", text):
         part = re.sub(r"^\s*[0-9]\s?\.\s*", "", part).strip(" -–,")
         if not part:
@@ -281,11 +281,17 @@ def public_applicant(text: str) -> str:
         if (LEGAL_FORM.search(part) or PUBLIC_BODY.search(part)) and not PERSON_INITIAL.search(part) and not re.search(r"(?<!\w)ЕТ(?!\w)", part) and not re.search(r"\sи\s[А-Я]\.", part):
             kept.append(part)
         else:
-            withheld = True
-    return "; ".join(dict.fromkeys(kept + ([WITHHELD] if withheld else [])))
+            people.append(part)
+    return list(dict.fromkeys(kept)), list(dict.fromkeys(people))
 
 
-def documents(file: dict, captured_at: str, stats: Counter) -> list[dict]:
+def public_applicant(text: str) -> str:
+    """Keep organisations; never publish the name of a natural person."""
+    kept, people = applicants(text)
+    return "; ".join(kept + ([WITHHELD] if people else []))
+
+
+def documents(file: dict, captured_at: str, stats: Counter, people: dict | None = None) -> list[dict]:
     code, year = file["source_code"], file["year"]
     captured = datetime.fromisoformat(captured_at).date()
     try:
@@ -306,6 +312,7 @@ def documents(file: dict, captured_at: str, stats: Counter) -> list[dict]:
         for name in ("Дата", "Влязло в сила на"):
             if name in values:
                 values[name] = spreadsheet_date(values[name], year)
+        withheld = applicants(values.get("Възложител", ""))[1]
         if "Възложител" in values:
             values["Възложител"] = public_applicant(values["Възложител"])
         if "Забележка" in values:
@@ -321,6 +328,8 @@ def documents(file: dict, captured_at: str, stats: Counter) -> list[dict]:
             issued = stated_date(values.get("Дата", ""), captured)
         values["Регистър за година"] = str(year)
         result.append(observation(code, values, issued, identity or f"{year}, без посочен номер", captured_at, stats, BURGAS_PARCEL_ID))
+        if people is not None and withheld and withheld != [WITHHELD] and result[-1]["cadastral_ids"]:
+            people[result[-1]["document_hash"]] = withheld
     if not result:
         raise ValueError(f"No records were read from {file['name']} {year}")
     return result

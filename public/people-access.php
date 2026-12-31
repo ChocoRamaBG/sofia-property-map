@@ -69,6 +69,18 @@ function people_names(array $fields): array {
     return array_slice(array_map('strval', array_keys($names)), 0, 200);
 }
 
+/** Names that the owner keeps on the hosting for registers whose published copy
+ * already withholds them, for one document. The file is optional. */
+function people_stored(string $document): array {
+    static $stored = null;
+    if ($stored === null) {
+        $file = city_is_default() ? '' : city_private_path('people-names.json.gz');
+        $payload = $file !== '' && is_file($file) && !is_link($file) && filesize($file) < 1024 * 1024 ? gzdecode((string)file_get_contents($file), 8 * 1024 * 1024) : false;
+        $stored = $payload === false ? [] : (json_decode($payload, true, 4) ?? []);
+    }
+    return array_values(array_filter($stored[$document] ?? [], 'is_string'));
+}
+
 /** The stored password hash, or null while no password is set. */
 function people_hash(): ?string {
     $file = __DIR__ . '/private/people-access.php';
