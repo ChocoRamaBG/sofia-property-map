@@ -40,6 +40,8 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Install the register readers
+        run: python -m pip install -r scripts/requirements-monthly.txt
       - name: Read the published registers
         run: python scripts/deploy_registry_ftps.py fetch --output "$RUNNER_TEMP/registry.json"
       - name: Choose one company for each plot
