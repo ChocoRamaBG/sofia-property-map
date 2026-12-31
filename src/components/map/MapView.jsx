@@ -87,7 +87,7 @@ export default function MapView({
     const outlines = geometryReady ? geometry.data.features.map((feature) => ({ id: feature.properties.cadastral_id, ...outlineCentre(feature.geometry) })).filter((item) => item.lat) : [];
     return [...points, ...outlines];
   }, [named, parcels, geometryReady, geometry.data, onlyMyPlots, dataMode]);
-  const builders = usePlotBuilders(places.map((item) => item.id), named && !businesses);
+  const builders = usePlotBuilders(places.map((item) => item.id), named && !businesses && CITY.builders !== false);
   const names = places.flatMap((item) => {
     const [name, more] = businesses ? [item.name, item.count - 1] : builders[item.id] || [];
     return name ? [{ ...item, name, more }] : [];
