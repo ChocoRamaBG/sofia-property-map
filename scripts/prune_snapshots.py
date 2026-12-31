@@ -22,6 +22,7 @@ from deploy_site_ftps import read_remote
 
 KINDS = ("addresses", "boundary", "business", "cadastre", "company", "market", "planning", "registry")
 KEEP = 3
+POINTERS = {"boundary": "boundaries-active.json"}
 UNFINISHED = timedelta(days=7)
 SNAPSHOT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{7,80}")
 
@@ -39,7 +40,7 @@ def modified(ftp: FTP_TLS, path: str) -> datetime | None:
     """When the copy was finished. Plots and registers keep the manifest in the
     active pointer, so their index stands for it. An upload in progress is
     always the newest copy and is therefore never chosen."""
-    for name in ("manifest.json", "index.json"):
+    for name in ("manifest.json", "index.json", "index.tsv"):
         try:
             answer = ftp.sendcmd(f"MDTM {path}/{name}")
         except error_perm as error:
@@ -80,10 +81,11 @@ def main() -> None:
                 root = f"{private}/{kind}-snapshots"
                 if not names.get(f"{kind}-snapshots"):
                     continue
-                if f"{kind}-active.json" not in names:
+                pointer = POINTERS.get(kind, f"{kind}-active.json")
+                if pointer not in names:
                     print(f"{root}: no active pointer, left alone")
                     continue
-                active = json.loads(read_remote(ftp, f"{private}/{kind}-active.json", 1024 * 1024)).get("snapshot_id", "")
+                active = json.loads(read_remote(ftp, f"{private}/{pointer}", 1024 * 1024)).get("snapshot_id", "")
                 folders = [name for name, folder, _ in entries(ftp, root) if folder]
                 if not SNAPSHOT.fullmatch(active) or not all(map(SNAPSHOT.fullmatch, folders)):
                     raise ValueError(f"Unexpected names in {root}")
@@ -92,7 +94,7 @@ def main() -> None:
                 size = 0
                 for name in unwanted:
                     # Read again: a new publication must never lose its copy.
-                    if json.loads(read_remote(ftp, f"{private}/{kind}-active.json", 1024 * 1024)).get("snapshot_id") == name:
+                    if json.loads(read_remote(ftp, f"{private}/{pointer}", 1024 * 1024)).get("snapshot_id") == name:
                         raise ValueError("The active copy changed during the clean-up")
                     size += delete(ftp, f"{root}/{name}") if args.delete else sum(length for _, folder, length in entries(ftp, f"{root}/{name}") if not folder)
                 freed += size
